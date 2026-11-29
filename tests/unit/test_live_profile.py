@@ -87,6 +87,8 @@ class LiveProfile(unittest.TestCase):
         self.assertIn('standard "Standard keyboard" on', launcher)
         self.assertIn("--standard-keyboard", launcher)
         self.assertIn("unset QT_IM_MODULE", launcher)
+        self.assertIn("--standard-keyboard) export STARCH_INSTALLER_FULLSCREEN=1", launcher)
+        self.assertIn("--on-screen-keyboard) unset STARCH_INSTALLER_FULLSCREEN", launcher)
         self.assertIn("--on-screen-keyboard", launcher)
         self.assertLess(launcher.index("cosmic-osk show"), launcher.index("sudo --preserve-env"))
         self.assertIn("cosmic-osk hide", launcher)

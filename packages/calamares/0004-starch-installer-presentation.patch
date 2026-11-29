@@ -132,5 +132,16 @@ index 190e442..3cb5963 100644
      // insert optional logo banner image above welcome text
      QString bannerPath = Branding::instance()->imagePath( Branding::ProductBanner );
      if ( !bannerPath.isEmpty() )
+diff --git a/src/libcalamaresui/Branding.cpp b/src/libcalamaresui/Branding.cpp
+--- a/src/libcalamaresui/Branding.cpp
++++ b/src/libcalamaresui/Branding.cpp
+@@ -569,3 +569,7 @@
++    if ( qEnvironmentVariableIsSet( "STARCH_INSTALLER_FULLSCREEN" ) )
++    {
++        m_windowExpansion = WindowExpansion::Fullscreen;
++    }
+     m_windowPlacement = placementNames.find( getString( doc, "windowPlacement" ), ok );
+     if ( !ok )
+     {
 -- 
 2.51.0

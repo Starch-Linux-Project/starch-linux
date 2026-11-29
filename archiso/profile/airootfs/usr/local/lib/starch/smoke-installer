@@ -41,7 +41,7 @@ for mode in standard virtual; do
         echo "Check the keyboard is visible. Using only touch, enter a name and a password twice."
         echo "Verify the name appears, passwords stay masked, and Next is reachable."
     else
-        echo "Verify the welcome page and type in the Users fields with the physical keyboard."
+        echo "Verify the welcome page opens fullscreen automatically, then type in the Users fields with the physical keyboard."
     fi
     echo "Cancel the installer before applying changes."
     # Calamares 3.3.14 exits successfully when the user confirms cancellation.

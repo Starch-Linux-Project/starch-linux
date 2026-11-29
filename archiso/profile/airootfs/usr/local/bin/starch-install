@@ -43,9 +43,11 @@ if (( $# != 1 )); then
     exit 2
 fi
 case $1 in
-    --standard-keyboard|--on-screen-keyboard) unset QT_IM_MODULE ;;
+    --standard-keyboard) export STARCH_INSTALLER_FULLSCREEN=1 ;;
+    --on-screen-keyboard) unset STARCH_INSTALLER_FULLSCREEN ;;
     *) echo 'The installer must be started from the live desktop.' >&2; exit 2 ;;
 esac
+unset QT_IM_MODULE
 umask 077
 [[ ${WAYLAND_DISPLAY:-} == /* && -S $WAYLAND_DISPLAY ]]
 export QT_QPA_PLATFORM=wayland
