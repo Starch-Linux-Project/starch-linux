@@ -1,6 +1,6 @@
 componentName: starch
 welcomeStyleCalamares: false
-windowExpanding: fullscreen
+windowExpanding: normal
 slideshow: []
 sidebar: widget
 navigation: widget

@@ -34,12 +34,15 @@ for mode in standard virtual; do
     env_lines=$(sudo cat "/proc/$pid/environ" | tr '\0' '\n')
     grep -Fxq "WAYLAND_DISPLAY=$socket" <<<"$env_lines"
     grep -Fxq 'QT_QPA_PLATFORM=wayland' <<<"$env_lines"
-    if [[ $mode == virtual ]]; then
-        grep -Fxq 'QT_IM_MODULE=qtvirtualkeyboard' <<<"$env_lines"
-    elif grep -q '^QT_IM_MODULE=' <<<"$env_lines"; then
+    if grep -q '^QT_IM_MODULE=' <<<"$env_lines"; then
         exit 1
     fi
-    echo "Verify the welcome page and type in a Users password field using the selected keyboard."
+    if [[ $mode == virtual ]]; then
+        echo "Check the keyboard is visible. Using only touch, enter a name and a password twice."
+        echo "Verify the name appears, passwords stay masked, and Next is reachable."
+    else
+        echo "Verify the welcome page and type in the Users fields with the physical keyboard."
+    fi
     echo "Cancel the installer before applying changes."
     # Calamares 3.3.14 exits successfully when the user confirms cancellation.
     wait "$launcher"

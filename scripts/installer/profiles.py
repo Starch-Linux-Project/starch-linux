@@ -3,7 +3,7 @@ import re
 
 
 PROFILE = "standard-cosmic"
-KERNEL = "linux-lts"
+KERNEL = "linux"
 
 
 def validate_selection(gs):
@@ -61,7 +61,7 @@ def check_cosmic_closure(resolved, *, live=False):
 
 def check_cosmic_packages(versions, *, live=False):
     """Check desktop packages and versions in a resolved or installed manifest."""
-    # Calamares keeps Qt Virtual Keyboard and kdialog needs KWallet via KIO.
+    # The live Qt applications may pull in the keyboard plugin and KWallet via KDE dependencies.
     forbidden = COSMIC_FORBIDDEN - ({'qt6-virtualkeyboard', 'kwallet'} if live else set())
     unexpected = forbidden & versions.keys()
     if unexpected:

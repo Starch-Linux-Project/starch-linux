@@ -98,7 +98,7 @@ def run(gs):
                      'boot/limine/limine.conf'):
             if not (root / name).is_file() or not (root / name).stat().st_size:
                 raise RuntimeError(f'Missing Limine BIOS file: {name}')
-        config = (root / 'boot/limine/limine.conf').read_text()
+        config = {line.strip() for line in (root / 'boot/limine/limine.conf').read_text().splitlines()}
         if (f'path: boot():/vmlinuz-{kernel}' not in config or
                 f'module_path: boot():/initramfs-{kernel}.img' not in config):
             raise RuntimeError('Limine BIOS must load the kernel and initramfs from FAT32 /boot.')
@@ -107,11 +107,13 @@ def run(gs):
     missing = set(requested) - {line.split()[0] for line in versions.splitlines()}
     if missing:
         raise RuntimeError('Requested target packages are missing: ' + ', '.join(sorted(missing)))
-    forbidden = {'calamares', 'grub', 'mkinitcpio-archiso', 'archinstall', 'linux'}
+    forbidden = {'calamares', 'grub', 'mkinitcpio-archiso', 'archinstall'}
     forbidden.update(COSMIC_FORBIDDEN)
     resolved = (root / 'var/log/starch-installer/resolved-packages.txt').read_text()
     audited = {name: version for repo, name, version in (line.split() for line in resolved.splitlines())}
     installed = dict(line.split() for line in versions.splitlines())
+    if 'linux-lts' in installed:
+        raise RuntimeError('Unexpected linux-lts kernel in the target.')
     if any(installed.get(name) != audited.get(name) for name in COSMIC_PACKAGES):
         raise RuntimeError('COSMIC packages changed after preflight; review defaults and session compatibility.')
     if any(line.split()[0] in forbidden for line in versions.splitlines()):

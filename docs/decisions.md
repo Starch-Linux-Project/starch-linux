@@ -3,7 +3,7 @@
 ## Installation
 
 Starch supports x86_64 PCs with UEFI or legacy BIOS. Installed systems use
-[COSMIC](cosmic.md) on Wayland with COSMIC Greeter, Linux LTS, systemd, and Fish
+[COSMIC](cosmic.md) on Wayland with COSMIC Greeter, the Arch `linux` kernel, systemd, and Fish
 as the user's default shell. The live ISO uses the regular Arch kernel.
 
 Calamares installs packages online and erases the entire selected disk.

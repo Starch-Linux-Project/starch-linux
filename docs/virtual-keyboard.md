@@ -1,13 +1,14 @@
 # Virtual keyboard
 
 Before Calamares starts, choose **standard keyboard** (the default) or
-**on-screen keyboard**. The on-screen option supplies a keyboard for the
-installer's text and password fields. To change modes, close and relaunch the
-installer. This choice applies only to the installer.
+**on-screen keyboard**. Touch mode opens the live session’s COSMIC keyboard.
+Tap a name or password field, then type on the keyboard. Calamares opens in a
+resizable window so the keyboard and installer controls can share the screen.
+Closing the installer dismisses the keyboard if the launcher opened it.
 
-## COSMIC LTS
+## COSMIC
 
-COSMIC LTS uses the upstream on-screen keyboard with **manual**
+COSMIC uses the upstream on-screen keyboard with **manual**
 activation. Automatic activation is disabled: COSMIC OSK 1.11's
 `ime_activation` option responds to text-field focus from both mouse and touch,
 so Starch seeds manual activation on both the live and installed desktops.
@@ -29,6 +30,6 @@ printf 'false\n' > "${XDG_STATE_HOME:-$HOME/.local/state}/cosmic/com.system76.Co
 Log out and back in if an already-open automatic keyboard remains visible.
 The new installer default does not rewrite existing accounts. Verify that
 mouse and touchscreen text-field focus leave the keyboard closed and that
-its manual control still opens it on COSMIC LTS.
+its manual control still opens it on COSMIC.
 
 Source: [COSMIC OSK 1.11 state schema](https://github.com/pop-os/cosmic-osk/blob/epoch-1.11.0/config/src/lib.rs).

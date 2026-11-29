@@ -109,7 +109,7 @@ class GraphicsSelection(unittest.TestCase):
         self.assertEqual(graphics.package_selection([], supported), [])
         self.assertEqual(graphics.package_selection([(0x1234, 1, 0, 0)], supported), [])
         self.assertEqual(graphics.package_selection([self.amd], supported), ['vulkan-radeon'])
-        self.assertEqual(graphics.package_selection([self.nvidia], supported), ['nvidia-open-lts', 'nvidia-utils'])
+        self.assertEqual(graphics.package_selection([self.nvidia], supported), ['nvidia-open', 'nvidia-utils'])
         hybrid = graphics.package_selection([self.intel, self.nvidia], supported)
         self.assertIn('vulkan-intel', hybrid)
         self.assertIn('intel-media-driver', hybrid)
@@ -118,7 +118,7 @@ class GraphicsSelection(unittest.TestCase):
         self.assertEqual(graphics.package_selection([self.old_nvidia], supported), ['vulkan-nouveau'])
         self.assertEqual(graphics.package_selection([self.nvidia, self.old_nvidia], supported), ['vulkan-nouveau'])
         self.assertEqual(graphics.package_selection([(0x10de, 0x1f02, 0x1028, 0x1234)], supported),
-                         ['nvidia-open-lts', 'nvidia-utils'])
+                         ['nvidia-open', 'nvidia-utils'])
         self.assertEqual(graphics.package_selection([(0x10de, 0x1f02, 0x1028, 0xffff)], supported),
                          ['vulkan-nouveau'])
         with self.assertRaises(RuntimeError):
@@ -140,6 +140,7 @@ class GraphicsSelection(unittest.TestCase):
         for version in ('1.2.3', '1.2.4'):
             with self.subTest(version=version), tempfile.TemporaryDirectory() as directory:
                 def download(argv):
+                    self.assertEqual(argv[-1], 'nvidia-open-dkms')
                     self.assertIn('-Swdd', argv)
                     self.assertNotIn('--nosignature', argv)
                     (Path(argv[argv.index('--cachedir') + 1]) / 'nvidia-open-dkms-1.2.3-1.pkg.tar.zst').touch()
@@ -148,14 +149,15 @@ class GraphicsSelection(unittest.TestCase):
                         return 'usr/src/nvidia-1.2.3/README.md\nusr/src/nvidia-1.2.3/Makefile'
                     if '-xOf' in argv:
                         return self.readme
-                    return f'nvidia-open-lts 1:1.2.3-1\nnvidia-utils {version}-1\nlinux-lts 9.0-1'
+                    self.assertEqual(argv, ['pacman', '-Sp', '--print-format', '%n %v', 'nvidia-open'])
+                    return f'nvidia-open 1:1.2.3-1\nnvidia-utils {version}-1\nlinux 9.0-1'
                 with patch.object(graphics, 'display_devices', return_value=[self.nvidia]), \
                      patch.object(graphics, 'command', side_effect=download), \
                      patch.object(graphics, 'output', side_effect=output):
                     if version == '1.2.3':
                         self.assertEqual(graphics.select_packages(['pacman'], Path(directory),
                                                                   virtio_driver=Path(directory)),
-                                         ['nvidia-open-lts', 'nvidia-utils'])
+                                         ['nvidia-open', 'nvidia-utils'])
                     else:
                         with self.assertRaisesRegex(RuntimeError, 'out of sync'):
                             graphics.select_packages(['pacman'], Path(directory))

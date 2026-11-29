@@ -1,6 +1,6 @@
-# COSMIC LTS
+# COSMIC
 
-Starch Linux uses Arch packages, Linux LTS, systemd, and COSMIC Wayland with
+Starch Linux uses Arch packages, the standard Arch kernel, systemd, and COSMIC Wayland with
 COSMIC Greeter (greetd). The live ISO uses the Arch kernel and starts the same
 desktop with a temporary live account.
 
@@ -67,7 +67,7 @@ On 2026-11-15, Arch `cosmic-greeter 1:1.11.0-1` still reverted upstream commit
 PAM service as well as the vendor TOML's login selection. The locker calls
 PAM authentication and account management, not a new login session. Starch's
 old `/etc/pam.d/cosmic-greeter` was unused by that build and is no longer copied
-into fresh COSMIC LTS targets. This is a source/packaging finding, not a claim
+into fresh COSMIC targets. This is a source/packaging finding, not a claim
 that a VM unlock test has passed.
 
 Greetd user login still selects `starch-greetd`. Its default greeter-account

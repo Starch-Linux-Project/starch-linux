@@ -20,6 +20,22 @@ if [[ $(id -u) != 0 ]]; then
         *) echo 'The installer must be started from the live desktop.' >&2; exit 2 ;;
     esac
     export WAYLAND_DISPLAY
+    if [[ $keyboard_mode == virtual ]]; then
+        # COSMIC owns the keyboard and the session bus. Show it as liveuser,
+        # before sudo, and keep a second launcher from hiding it mid-install.
+        exec 9>"${XDG_RUNTIME_DIR:?}/starch-touch-installer.lock"
+        flock --nonblock 9 || exit 1
+        shown="${XDG_STATE_HOME:-$HOME/.local/state}/cosmic/com.system76.CosmicOSK/v1/always_shown"
+        if [[ ! -f $shown || $(<"$shown") != true ]]; then
+            if ! timeout 10s cosmic-osk show; then
+                kdialog --error "The live desktop's on-screen keyboard could not start. Close the installer and try again."
+                exit 1
+            fi
+            trap 'timeout 10s cosmic-osk hide' EXIT
+        fi
+        sudo --preserve-env=WAYLAND_DISPLAY /usr/local/bin/starch-install "$keyboard_option"
+        exit
+    fi
     exec sudo --preserve-env=WAYLAND_DISPLAY /usr/local/bin/starch-install "$keyboard_option"
 fi
 if (( $# != 1 )); then
@@ -27,8 +43,7 @@ if (( $# != 1 )); then
     exit 2
 fi
 case $1 in
-    --standard-keyboard) unset QT_IM_MODULE ;;
-    --on-screen-keyboard) export QT_IM_MODULE=qtvirtualkeyboard ;;
+    --standard-keyboard|--on-screen-keyboard) unset QT_IM_MODULE ;;
     *) echo 'The installer must be started from the live desktop.' >&2; exit 2 ;;
 esac
 umask 077

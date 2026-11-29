@@ -1,6 +1,6 @@
 # Installing Starch Linux
 
-The installer configures COSMIC Wayland with COSMIC Greeter, Linux LTS, systemd,
+The installer configures COSMIC Wayland with COSMIC Greeter, the Arch `linux` kernel, systemd,
 and official Arch repositories. The live ISO uses the regular Arch kernel and
 starts COSMIC automatically. Both use the Starch COSMIC defaults for the panel,
 dock, theme, wallpaper, desktop shortcuts, and on-screen keyboard.
@@ -41,9 +41,9 @@ starts. Per-request outcomes and package command logs are retained under
 
 ## Updates and existing installations
 
-Linux LTS refers to the installed kernel. Starch continues to use Arch's
-rolling repositories for desktop and system packages. Rebuilt images apply
-to new installations. Existing installations keep their current desktop.
+Starch uses Arch's rolling repositories for desktop and system packages.
+The new kernel default applies to fresh installations. Existing installations
+keep their current kernel and desktop.
 
 The target package requests are recorded in
 [the installation manifest](../manifests/minimal-packages.txt). Preflight adds
