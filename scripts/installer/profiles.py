@@ -3,7 +3,7 @@ import re
 
 
 PROFILE = "standard-cosmic"
-KERNEL = "linux-lts"
+KERNEL = "linux"
 
 
 def validate_selection(gs):

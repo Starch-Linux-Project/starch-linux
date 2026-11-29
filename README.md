@@ -20,7 +20,7 @@ Starch Linux is an x86_64 Linux distribution with a graphical online installer.
 The live ISO and installed system both use COSMIC Wayland with COSMIC Greeter.
 The live ISO uses the regular Arch kernel and signs into a temporary live account.
 Calamares installs fresh packages with pacstrap and erases the selected disk.
-The installed system uses Linux LTS and systemd, with authenticated login, ext4,
+The installed system uses the standard Arch kernel and systemd, with authenticated login, ext4,
 Limine (UEFI or BIOS), zram, NetworkManager, PipeWire, Flatpak, and Linux Update
 Utility.
 

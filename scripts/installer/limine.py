@@ -15,14 +15,13 @@ def root_uuid(fstab):
     return match.group(1)
 
 
-def configuration(_uuid, kernel='linux-lts'):
-    label = 'Starch Linux' if kernel == 'linux-zen' else 'Starch Linux LTS'
+def configuration(_uuid, kernel=KERNEL):
     return (
         'timeout: 5\n'
         'default_entry: 1\n'
         'interface_branding: Starch Linux\n'
         '\n'
-        f'/{label}\n'
+        '/Starch Linux\n'
         '    protocol: efi\n'
         f'    path: boot():/EFI/Linux/starch-{kernel}.efi\n'
     )
@@ -86,11 +85,10 @@ def run(gs):
     loader = root / 'boot/limine'
     loader.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(root / 'usr/share/limine/limine-bios.sys', loader / 'limine-bios.sys')
-    label = 'Starch Linux LTS'
     options = 'quiet splash'
     (loader / 'limine.conf').write_text(
         'timeout: 5\ndefault_entry: 1\ninterface_branding: Starch Linux\n\n'
-        f'/{label}\n    protocol: linux\n'
+        '/Starch Linux\n    protocol: linux\n'
         f'    path: boot():/vmlinuz-{kernel}\n'
         f'    module_path: boot():/initramfs-{kernel}.img\n'
         f'    cmdline: root=UUID={uuid} rw rootfstype=ext4 {options}\n')

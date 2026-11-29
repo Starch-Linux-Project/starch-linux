@@ -1,6 +1,6 @@
 base
 dbus-broker-units
-linux-lts
+linux
 linux-firmware
 sof-firmware
 mkinitcpio

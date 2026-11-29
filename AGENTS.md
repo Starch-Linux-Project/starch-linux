@@ -62,7 +62,7 @@ provides a graphical, online, erase-disk installer using Calamares.
 | Environment | Desktop and login | Kernel | Init | Repositories |
 | --- | --- | --- | --- | --- |
 | Live ISO | COSMIC Wayland / automatic live-user login through greetd | `linux` | systemd | Arch plus the staged local installer package |
-| Installed system | COSMIC Wayland / authenticated COSMIC Greeter through greetd | `linux-lts` | systemd | Arch |
+| Installed system | COSMIC Wayland / authenticated COSMIC Greeter through greetd | `linux` | systemd | Arch |
 
 Shared installed-system behavior includes ext4, Limine, zram, NetworkManager,
 PipeWire, Flatpak/Flathub, and Linux Update Utility. Fish is the standard user's
@@ -324,7 +324,7 @@ installer. The installed system must require authenticated login.
 The live image adds a greetd initial session for `liveuser`. The target uses the
 same greeter launcher and PAM policy with authenticated login.
 
-COSMIC LTS uses Arch's vendor greeter units, with no full `/etc` replacements or
+COSMIC uses Arch's vendor greeter units, with no full `/etc` replacements or
 Starch service drop-ins. Keep the custom greeter launcher provisionally until its
 bus/environment equivalence is tested; retain scoped `starch-greetd` PAM/keyring
 integration. The reviewed Arch greeter 1:1.11.0-1 selects `login` for locking via
@@ -358,7 +358,7 @@ different boot path; changing one does not automatically change the other.
   Limine deployment under both the normal and fallback EFI locations.
 - BIOS targets use a GPT BIOS boot partition, a mounted FAT32 `/boot`, separate
   kernel/initramfs files, and the matching kernel arguments.
-- Keep Linux LTS and Linux Zen filenames consistent across package selection,
+- Keep the target kernel's filenames consistent across package selection,
   initramfs/UKI construction, boot configuration, and final validation.
 - UEFI splash and BIOS Plymouth behavior are separate implementations. Do not
   assume a splash change tested in one firmware mode covers the other.

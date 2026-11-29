@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import yaml
@@ -16,6 +17,7 @@ import preflight
 import bootstrap
 import configure
 import limine
+from profiles import KERNEL
 import validate
 
 
@@ -221,12 +223,23 @@ class InstallerSafety(unittest.TestCase):
                      patch.object(preflight, 'deactivate_disk'), patch.object(preflight, 'check_disk_tree'), \
                      patch.object(preflight, 'read_manifest', return_value=['base']), \
                      patch.object(preflight, 'microcode', return_value=[]), \
-                     patch.object(preflight, 'select_packages', return_value=['vulkan-intel']), \
+                     patch.object(preflight, 'select_packages', return_value=['vulkan-intel']) as select, \
                      patch.object(Path, 'is_file', return_value=True), patch.object(preflight, 'command'):
                     preflight.run(GS())
+                self.assertEqual(select.call_args.args[1:], (state, KERNEL))
                 packages = json.loads((state / 'selection.json').read_text())['packages']
                 self.assertEqual('plymouth' in packages, firmware == 'bios')
                 self.assertIn('vulkan-intel', packages)
+
+    def test_preflight_rejects_missing_standard_or_additional_lts_kernel_before_download(self):
+        for names in (['linux-lts'], ['linux', 'linux-lts'], ['base']):
+            with self.subTest(names=names):
+                report = '\n'.join(f'core {name} 1 {name}.pkg.tar.zst 1 {"0" * 64}' for name in names)
+                with patch.object(preflight, 'output', return_value=report), \
+                     patch.object(preflight, 'retain_packages') as retain:
+                    with self.assertRaisesRegex(RuntimeError, 'linux'):
+                        preflight.resolve_and_retain(['pacman'], Path('/unused'), ['linux'])
+                    retain.assert_not_called()
 
     def test_bios_splash_is_configured_before_initramfs_generation(self):
         class GS:
@@ -256,8 +269,9 @@ class InstallerSafety(unittest.TestCase):
                 limine.run(GS())
             config = (root / 'boot/limine/limine.conf').read_text()
             self.assertIn('cmdline: root=UUID=test-root rw rootfstype=ext4 quiet splash', config)
-            self.assertIn('path: boot():/vmlinuz-linux-lts', config)
-            self.assertIn('module_path: boot():/initramfs-linux-lts.img', config)
+            self.assertIn('/Starch Linux', config.splitlines())
+            self.assertIn('    path: boot():/vmlinuz-linux', config.splitlines())
+            self.assertIn('module_path: boot():/initramfs-linux.img', config)
 
     def test_pipeline_checks_before_partition_and_success(self):
         settings = yaml.safe_load((ROOT / 'calamares/settings.conf').read_text())
@@ -271,7 +285,7 @@ class InstallerSafety(unittest.TestCase):
         self.assertNotIn('unpackfs', jobs)
         self.assertTrue(settings['prompt-install'])
         packages = runtime.read_manifest(ROOT / 'manifests/minimal-packages.txt')
-        self.assertIn('linux-lts', packages)
+        self.assertIn('linux', packages)
         self.assertIn('limine', packages)
         self.assertIn('fuse2', packages)
         self.assertTrue({'nano', 'btop'} <= set(packages))
@@ -279,15 +293,16 @@ class InstallerSafety(unittest.TestCase):
         self.assertNotIn('qt6-virtualkeyboard', packages)
         self.assertTrue({'base-devel', 'qt6-base', 'cmake', 'jxrlib', 'libavif', 'libheif', 'nftables'}.issubset(packages))
         self.assertNotIn('grub', packages)
-        self.assertFalse({'linux', 'calamares', 'archinstall', 'mkinitcpio-archiso', 'plasma-x11-session'} & set(packages))
+        self.assertFalse({'linux-lts', 'linux-headers', 'calamares', 'archinstall', 'mkinitcpio-archiso', 'plasma-x11-session'} & set(packages))
 
-    def test_limine_configuration_chainloads_installed_lts_kernel(self):
+    def test_limine_configuration_chainloads_installed_kernel(self):
         uuid = '12345678-1234-1234-1234-123456789abc'
         self.assertEqual(limine.root_uuid(f'UUID={uuid} / ext4 rw,relatime 0 1\n'), uuid)
         config = limine.configuration(uuid)
+        self.assertIn('/Starch Linux', config.splitlines())
         self.assertIn('protocol: efi', config)
-        self.assertIn('path: boot():/EFI/Linux/starch-linux-lts.efi', config)
-        self.assertNotIn('vmlinuz-linux-lts', config)
+        self.assertIn('path: boot():/EFI/Linux/starch-linux.efi', config)
+        self.assertNotIn('vmlinuz-linux', config)
         with self.assertRaises(RuntimeError):
             limine.root_uuid('UUID=ESP /boot/efi vfat defaults 0 2\n')
 
@@ -305,8 +320,9 @@ class InstallerSafety(unittest.TestCase):
                 configure.run(GS())
             self.assertEqual((root / 'etc/kernel/cmdline').read_text(),
                              f'root=UUID={uuid} rw rootfstype=ext4\n')
-            preset = (root / 'etc/mkinitcpio.d/linux-lts.preset').read_text()
-            self.assertIn('default_uki="/boot/efi/EFI/Linux/starch-linux-lts.efi"', preset)
+            preset = (root / 'etc/mkinitcpio.d/linux.preset').read_text()
+            self.assertIn('ALL_kver="/boot/vmlinuz-linux"', preset.splitlines())
+            self.assertIn('default_uki="/boot/efi/EFI/Linux/starch-linux.efi"', preset)
             self.assertTrue((root / 'boot/efi/EFI/Linux').is_dir())
 
     def test_limine_installs_uki_and_registers_efi_entry(self):
@@ -325,7 +341,7 @@ class InstallerSafety(unittest.TestCase):
             (root / 'usr/share/limine').mkdir(parents=True)
             (root / 'usr/share/limine/BOOTX64.EFI').write_bytes(b'limine')
             (root / 'boot/efi/EFI/Linux').mkdir(parents=True)
-            (root / 'boot/efi/EFI/Linux/starch-linux-lts.efi').write_bytes(b'uki')
+            (root / 'boot/efi/EFI/Linux/starch-linux.efi').write_bytes(b'uki')
             (root / 'etc').mkdir()
             (root / 'etc/fstab').write_text(f'UUID={uuid} / ext4 defaults 0 1\n')
             with patch.object(limine, 'target', return_value=root), \
@@ -335,12 +351,85 @@ class InstallerSafety(unittest.TestCase):
                 limine.run(GS())
             self.assertEqual((root / 'boot/efi/EFI/Limine/BOOTX64.EFI').read_bytes(), b'limine')
             self.assertEqual((root / 'boot/efi/EFI/BOOT/BOOTX64.EFI').read_bytes(), b'limine')
-            self.assertIn('EFI/Linux/starch-linux-lts.efi',
+            self.assertIn('EFI/Linux/starch-linux.efi',
                           (root / 'boot/efi/EFI/Limine/limine.conf').read_text())
+            self.assertEqual((root / 'boot/efi/EFI/BOOT/limine.conf').read_bytes(),
+                             (root / 'boot/efi/EFI/Limine/limine.conf').read_bytes())
             self.assertTrue((root / 'etc/pacman.d/hooks/99-starch-limine.hook').is_file())
             chroot.assert_any_call(
                 root, 'efibootmgr', '--create', '--disk', '/dev/vda', '--part', '1',
                 '--label', 'Starch Linux', '--loader', r'\EFI\Limine\BOOTX64.EFI')
+
+    def test_standard_kernel_passes_final_validation_and_prohibited_packages_fail(self):
+        for firmware in ('bios', 'efi'):
+            with self.subTest(firmware=firmware), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                home = root / 'home/test'
+                home.mkdir(parents=True)
+                user = home.stat()
+                boot_mount = '/boot/efi' if firmware == 'efi' else '/boot'
+                files = {
+                    'etc/machine-id': 'abcd' * 8,
+                    'etc/passwd': (f'root:x:0:0::/root:/usr/bin/bash\n'
+                                   f'test:x:{user.st_uid}:{user.st_gid}::/home/test:/usr/bin/fish\n'),
+                    'etc/shadow': 'root:!:\ntest:hash:\n',
+                    'etc/locale.conf': 'LANG=en_US.UTF-8\n',
+                    'etc/hostname': 'starch',
+                    'etc/sudoers.d/10-installer': '%wheel ALL=(ALL) ALL',
+                    'etc/fstab': f'UUID=root / ext4 defaults 0 1\nUUID=boot {boot_mount} vfat defaults 0 2\n',
+                    'boot/vmlinuz-linux': 'kernel',
+                    'usr/share/wayland-sessions/cosmic.desktop': 'session',
+                    'usr/local/bin/linux-update-utility.AppImage': 'app',
+                    'usr/share/icons/hicolor/scalable/apps/linux-update-utility.svg': 'icon',
+                    'usr/share/applications/linux-update-utility.desktop': 'desktop',
+                }
+                if firmware == 'efi':
+                    files['boot/efi/EFI/Linux/starch-linux.efi'] = 'uki'
+                    for location in ('Limine', 'BOOT'):
+                        files[f'boot/efi/EFI/{location}/BOOTX64.EFI'] = 'loader'
+                        files[f'boot/efi/EFI/{location}/limine.conf'] = limine.configuration('root')
+                else:
+                    files.update({
+                        'boot/initramfs-linux.img': 'initramfs',
+                        'boot/limine/limine-bios.sys': 'loader',
+                        'boot/limine/limine.conf': ('path: boot():/vmlinuz-linux\n'
+                                                    'module_path: boot():/initramfs-linux.img\n'),
+                    })
+                packages = ['linux', *validate.COSMIC_PACKAGES]
+                logs = 'var/log/starch-installer/'
+                files[logs + 'requested-packages.txt'] = '\n'.join(packages)
+                files[logs + 'resolved-packages.txt'] = '\n'.join(f'extra {name} 1' for name in packages)
+                for relative, contents in files.items():
+                    path = root / relative
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(contents)
+                    path.chmod(0o644)
+                (root / 'usr/local/bin/linux-update-utility.AppImage').chmod(0o755)
+                (root / 'var/lib/dbus').mkdir(parents=True)
+                (root / 'var/lib/dbus/machine-id').symlink_to('/etc/machine-id')
+                (root / 'etc/localtime').symlink_to('/usr/share/zoneinfo/UTC')
+                cases = [(None, None), ('calamares', 'packages'), ('linux-lts', 'linux-lts')]
+                if firmware == 'bios':
+                    cases.append((None, 'Limine BIOS'))
+                for extra, expected_error in cases:
+                    with self.subTest(extra=extra, expected_error=expected_error):
+                        if expected_error == 'Limine BIOS':
+                            menu = root / 'boot/limine/limine.conf'
+                            menu.write_text(menu.read_text().replace('/vmlinuz-linux', '/vmlinuz-linux-lts'))
+                        values = {'username': 'test', 'firmwareType': firmware}
+                        gs = SimpleNamespace(value=values.get, insert=values.__setitem__)
+                        versions = '\n'.join(f'{name} 1' for name in packages + ([extra] if extra else []))
+                        with patch.object(validate, 'target', return_value=root), \
+                             patch.object(validate, 'chroot'), patch.object(validate.cosmic, 'validate'), \
+                             patch.object(validate, 'preserve_logs'), \
+                             patch.object(validate, 'output', side_effect=['en_US.utf8', versions]):
+                            if expected_error:
+                                with self.assertRaisesRegex(RuntimeError, expected_error):
+                                    validate.run(gs)
+                                self.assertNotIn('starchEssentialComplete', values)
+                            else:
+                                validate.run(gs)
+                                self.assertTrue(values['starchEssentialComplete'])
 
     def test_maintenance_hooks_for_both_firmware_modes(self):
         for mode in ('efi', 'bios'):

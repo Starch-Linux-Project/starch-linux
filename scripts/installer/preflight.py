@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 import tempfile
 from graphics import select_packages
-from profiles import PROFILE, validate_selection, check_cosmic_closure
+from profiles import KERNEL, PROFILE, validate_selection, check_cosmic_closure
 from runtime import DATA, PACKAGE_CACHE, STATE, check_disk_tree, command, deactivate_disk, microcode, output, read_manifest, selected_disk
 
 
@@ -61,13 +61,17 @@ def retain_packages(args, db, packages, archives):
 def resolve_and_retain(args, db, packages):
     report = output([*args, '-Sp', '--noconfirm', '--print-format', '%r %n %v %f %s %h', '--', *packages])
     resolved = []
+    names = set()
     archives = {}
     for line in report.splitlines():
         repo, name, version, filename, size, digest = line.split()
         if Path(filename).name != filename or filename in ('.', '..') or len(digest) != 64:
             raise RuntimeError(f'Invalid Arch package metadata for {name}.')
         resolved.append(f'{repo} {name} {version}')
+        names.add(name)
         archives[filename] = (int(size), digest)
+    if KERNEL not in names or 'linux-lts' in names:
+        raise RuntimeError(f'Target package transaction must include {KERNEL} and exclude linux-lts.')
     resolved = '\n'.join(resolved)
     check_cosmic_closure(resolved)
     retain_packages(args, db, packages, archives)
@@ -103,7 +107,7 @@ def run(gs):
         args = ['pacman', '--config', config_path, '--dbpath', db,
                 '--logfile', STATE / 'pacman-preflight.log']
         command([*args, '-Sy', '--noconfirm'], timeout=300)
-        packages = list(dict.fromkeys(packages + select_packages(args, STATE)))
+        packages = list(dict.fromkeys(packages + select_packages(args, STATE, KERNEL)))
         resolve_and_retain(args, db, packages)
     # Recheck after network operations, immediately before partition jobs run.
     check_disk_tree(json.loads(output(['lsblk', '--json', '--tree', '--bytes', '--paths', '--output',
