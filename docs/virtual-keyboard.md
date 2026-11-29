@@ -1,9 +1,10 @@
 # Virtual keyboard
 
 Before Calamares starts, choose **standard keyboard** (the default) or
-**on-screen keyboard**. The on-screen option supplies a keyboard for the
-installer's text and password fields. To change modes, close and relaunch the
-installer. This choice applies only to the installer.
+**on-screen keyboard**. Touch mode opens the live session’s COSMIC keyboard.
+Tap a name or password field, then type on the keyboard. Calamares opens in a
+resizable window so the keyboard and installer controls can share the screen.
+Closing the installer dismisses the keyboard if the launcher opened it.
 
 ## COSMIC
 

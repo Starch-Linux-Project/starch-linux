@@ -272,8 +272,8 @@ Calamares package.
 environments and accepts patch updates within the supported COSMIC 1.12 series.
 Arch greeter and OSD additionally require the reviewed package releases. Review
 defaults, startup, greeter/locking, portals, keyboard, and display command
-formats before accepting new COSMIC releases. Qt Virtual Keyboard and kdialog's
-KWallet dependency are allowed on the live ISO for Calamares.
+formats before accepting new COSMIC releases. The live installer uses COSMIC's
+session keyboard for touch input. Kdialog brings in KWallet through KIO.
 
 Graphics selection remains based on display hardware and the target kernel.
 Preserve unknown-vendor handling, hybrid GPU support, unsupported NVIDIA ID

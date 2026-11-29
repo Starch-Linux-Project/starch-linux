@@ -62,7 +62,7 @@ class LiveProfile(unittest.TestCase):
         self.assertEqual(config["logo"]["position"], "top")
         packages = [line.strip() for line in (PROFILE / "packages.x86_64").read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
         self.assertEqual(len(packages), len(set(packages)))
-        self.assertTrue({"fish", "fuse2", "fastfetch", "nano", "btop", "cosmic-session", "cosmic-greeter", "cosmic-comp", "cosmic-osk", "qt6-virtualkeyboard", "networkmanager", "cosmic-terminal", "kdialog", "firefox", "cosmic-files", "base-devel", "qt6-base", "cmake", "jxrlib", "libavif", "libheif", "nftables"}.issubset(packages))
+        self.assertTrue({"fish", "fuse2", "fastfetch", "nano", "btop", "cosmic-session", "cosmic-greeter", "cosmic-comp", "cosmic-osk", "networkmanager", "cosmic-terminal", "kdialog", "firefox", "cosmic-files", "base-devel", "qt6-base", "cmake", "jxrlib", "libavif", "libheif", "nftables"}.issubset(packages))
         self.assertNotIn("konsole", packages)
         self.assertIn("xorg-xwayland", packages)
         self.assertNotIn("plasma-x11-session", packages)
@@ -88,7 +88,10 @@ class LiveProfile(unittest.TestCase):
         self.assertIn("--standard-keyboard", launcher)
         self.assertIn("unset QT_IM_MODULE", launcher)
         self.assertIn("--on-screen-keyboard", launcher)
-        self.assertIn("export QT_IM_MODULE=qtvirtualkeyboard", launcher)
+        self.assertLess(launcher.index("cosmic-osk show"), launcher.index("sudo --preserve-env"))
+        self.assertIn("cosmic-osk hide", launcher)
+        self.assertNotIn("QT_IM_MODULE=qtvirtualkeyboard", launcher)
+        self.assertIn("windowExpanding: normal", (ROOT / "calamares/branding/starch/branding.desc").read_text())
         self.assertNotIn("--preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR", launcher)
 
     def test_linux_update_utility_archiso_permissions(self):

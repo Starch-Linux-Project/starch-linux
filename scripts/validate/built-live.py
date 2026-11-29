@@ -23,7 +23,7 @@ assert home.is_dir() and (home.stat().st_uid, home.stat().st_gid) == (uid, gid),
 for path in ("usr/bin/start-cosmic", "usr/bin/cosmic-session", "usr/bin/cosmic-comp",
              "usr/bin/cosmic-greeter", "usr/bin/greetd", "usr/bin/fish", "usr/bin/fastfetch",
              "usr/bin/kdialog", "usr/lib/qt6/plugins/platforms/libqwayland.so",
-             "usr/lib/qt6/plugins/platforminputcontexts/libqtvirtualkeyboardplugin.so"):
+             "usr/bin/cosmic-osk"):
     assert (root / path).is_file(), f"Missing {path}"
 for launcher in PINS:
     assert (root / "usr/share/applications" / (launcher + ".desktop")).is_file(), f"Missing pin: {launcher}"
@@ -92,7 +92,7 @@ assert (root / "usr/local/bin/starch-install").stat().st_mode & 0o111, "Installe
 assert (root / "usr/local/lib/starch/smoke-installer").stat().st_mode & 0o111, "Live smoke test is not executable"
 launcher = (root / "usr/local/bin/starch-install").read_text()
 assert "kdialog --title" in launcher and 'standard "Standard keyboard" on' in launcher and "unset QT_IM_MODULE" in launcher, "Installer has no standard-keyboard chooser default"
-assert "--on-screen-keyboard" in launcher and "export QT_IM_MODULE=qtvirtualkeyboard" in launcher, "Installer has no optional Qt Virtual Keyboard mode"
+assert "--on-screen-keyboard" in launcher and "cosmic-osk show" in launcher, "Installer has no touch keyboard launcher"
 assert (home / "Desktop/starch-install.desktop").is_file(), "Live desktop installer shortcut is missing"
 partition_modules = list((root / "usr/lib/calamares/modules/partition").glob("*.so"))
 assert len(partition_modules) == 1, "Expected one partition module"
