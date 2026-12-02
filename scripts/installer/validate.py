@@ -2,6 +2,8 @@ import re
 from runtime import chroot, output, preserve_logs, read_manifest, target
 from profiles import KERNEL, COSMIC_FORBIDDEN, COSMIC_PACKAGES
 import cosmic
+from limine import configuration
+from limine_update import digest
 
 
 def validate_machine_id(root):
@@ -75,7 +77,7 @@ def run(gs):
         raise RuntimeError('The selected timezone was not configured.')
     chroot(root, 'nft', '--check', '--file', '/etc/nftables.conf')
     for service in ('cosmic-greeter.service', 'NetworkManager.service', 'nftables.service',
-                    'bluetooth.service', 'power-profiles-daemon.service'):
+                    'bluetooth.service', 'ModemManager.service', 'power-profiles-daemon.service'):
         chroot(root, 'systemctl', 'is-enabled', service)
     fstab = (root / 'etc/fstab').read_text()
     if not re.search(r'^UUID=\S+\s+/\s+ext4\s', fstab, re.M):
@@ -88,9 +90,15 @@ def run(gs):
                      f'boot/efi/EFI/Linux/starch-{kernel}.efi'):
             if not (root / name).is_file() or not (root / name).stat().st_size:
                 raise RuntimeError(f'Missing Limine EFI file: {name}')
-        limine = (root / 'boot/efi/EFI/Limine/limine.conf').read_text()
-        if 'protocol: efi' not in limine or f'EFI/Linux/starch-{kernel}.efi' not in limine:
-            raise RuntimeError('Limine has no Starch UKI entry.')
+        sections = output(['objdump', '-h', root / f'boot/efi/EFI/Linux/starch-{kernel}.efi'])
+        for section in ('.linux', '.initrd', '.cmdline'):
+            if not re.search(r'^\s*\d+\s+' + re.escape(section) + r'\s+0*[1-9a-fA-F][0-9a-fA-F]*\s', sections, re.M):
+                raise RuntimeError(f'Installed Starch UKI is missing its {section} section.')
+        packaged = digest(root / 'usr/share/limine/BOOTX64.EFI')
+        for directory in ('Limine', 'BOOT'):
+            loader = root / 'boot/efi/EFI' / directory
+            if digest(loader / 'BOOTX64.EFI') != packaged or (loader / 'limine.conf').read_text() != configuration(None, kernel):
+                raise RuntimeError(f'Invalid Starch EFI loader or menu in {directory}.')
     else:
         if not re.search(r'^UUID=\S+\s+/boot\s+vfat\s', fstab, re.M):
             raise RuntimeError('FAT32 BIOS /boot mount is missing from fstab.')

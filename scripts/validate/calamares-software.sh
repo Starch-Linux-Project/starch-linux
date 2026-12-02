@@ -16,6 +16,8 @@ unshare --map-auto --map-root-user --mount --fork bash -eu -o pipefail -c '
     tar -xf "$archive" -C "$test_dir" --strip-components=2 \
         calamares-3.3.14/src/libcalamares calamares-3.3.14/src/libcalamaresui
     cp "$repo/tests/calamares/software-selection.cpp" "$test_dir/"
+    mount -t tmpfs tmpfs "$root/usr/share/starch-installer"
+    printf "%s\n" bin mail audio > "$root/usr/share/starch-installer/reserved-account-names"
     mount --bind "$repo/tests/calamares/software-helper.py" "$root/usr/lib/starch-installer/additional.py"
     chroot "$root" /bin/bash -eu -c '\''
         cd /starch/software-test

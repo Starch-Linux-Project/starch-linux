@@ -23,7 +23,6 @@ class LiveProfile(unittest.TestCase):
             PROFILE / "grub/grub.cfg",
             PROFILE / "grub/loopback.cfg",
             PROFILE / "efiboot/loader/entries/01-archiso-linux.conf",
-            PROFILE / "efiboot/loader/entries/02-archiso-speech-linux.conf",
             PROFILE / "syslinux/archiso_head.cfg",
             PROFILE / "syslinux/archiso_sys-linux.cfg",
             PROFILE / "syslinux/archiso_pxe-linux.cfg",
@@ -32,6 +31,13 @@ class LiveProfile(unittest.TestCase):
             text = path.read_text()
             self.assertIn("Starch Linux", text, path)
             self.assertNotIn("Arch Linux", text, path)
+
+    def test_speech_options_describe_the_console(self):
+        label = 'Boot with text-console speech'
+        efi = (PROFILE / 'efiboot/loader/entries/02-archiso-speech-linux.conf').read_text()
+        bios = (PROFILE / 'syslinux/archiso_sys-linux.cfg').read_text()
+        self.assertIn('title    ' + label, efi.splitlines())
+        self.assertIn('MENU LABEL ' + label, bios.splitlines())
 
     def test_desktop_boot_and_account_hook(self):
         units = FS / "etc/systemd/system"
@@ -72,8 +78,15 @@ class LiveProfile(unittest.TestCase):
         self.assertIn('ct state { established, related } accept', rules)
         self.assertIn('chain input {', rules)
         self.assertIn('hook input priority filter; policy drop;', rules)
-        self.assertIn('hook forward priority filter; policy drop;', rules)
+        self.assertNotIn('hook forward', rules)
+        self.assertNotIn('flush ruleset', rules)
         self.assertIn('hook output priority filter; policy accept;', rules)
+        unit = (FS / "etc/systemd/system/nftables.service.d/10-starch.conf").read_text().splitlines()
+        self.assertIn("RemainAfterExit=yes", unit)
+        self.assertEqual([line for line in unit if line.startswith("ExecReload=")],
+                         ["ExecReload=", "ExecReload=/usr/bin/nft -f /etc/nftables.conf"])
+        self.assertEqual([line for line in unit if line.startswith("ExecStop=")],
+                         ["ExecStop=", "ExecStop=/usr/bin/nft destroy table inet starch_filter"])
         service = FS / "etc/systemd/system/multi-user.target.wants/nftables.service"
         self.assertEqual(str(service.readlink()), "/usr/lib/systemd/system/nftables.service")
 

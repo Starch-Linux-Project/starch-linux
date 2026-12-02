@@ -1,11 +1,13 @@
 import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts/installer'))
+import graphics
 import preflight
 import profiles
 from runtime import read_manifest
@@ -37,14 +39,19 @@ class DesktopSelection(unittest.TestCase):
                 disk.assert_not_called()
 
     def test_resolved_desktop_is_audited(self):
-        packages = {name: f'extra {name} 1:1.12.0-1' for name in profiles.COSMIC_PACKAGES}
+        packages = {name: f'extra {name} 1:1.12.0-1' for name in (*profiles.COSMIC_PACKAGES, 'linux-firmware-marvell', 'modemmanager')}
         resolved = '\n'.join(packages.values())
         profiles.check_cosmic_closure(resolved)
         profiles.check_cosmic_closure(resolved.replace(packages['cosmic-comp'], 'extra cosmic-comp 1:1.12.1-2'))
+        rebuilt = resolved.replace(packages['cosmic-greeter'], 'extra cosmic-greeter 1:1.12.0-2')
+        profiles.check_cosmic_closure(rebuilt)
+        with self.assertRaises(RuntimeError):
+            profiles.check_cosmic_closure(rebuilt, live=True)
         for changed in (resolved + '\nextra kwin 6.8-1',
                         resolved.replace(packages['bluez'], ''),
                         resolved.replace(packages['cosmic-comp'], 'extra cosmic-comp 1:1.13.0-1'),
-                        resolved.replace(packages['cosmic-greeter'], 'extra cosmic-greeter 1:1.12.0-2')):
+                        resolved.replace(packages['linux-firmware-marvell'], ''),
+                        resolved.replace(packages['modemmanager'], '')):
             with self.assertRaises(RuntimeError):
                 profiles.check_cosmic_closure(changed)
         installer = resolved + '\nextra qt6-virtualkeyboard 6.12.1-1\nextra kwallet 6.32.0-1'
@@ -52,3 +59,21 @@ class DesktopSelection(unittest.TestCase):
         profiles.check_cosmic_packages(versions, live=True)
         with self.assertRaises(RuntimeError):
             profiles.check_cosmic_closure(installer)
+
+    def test_blacklist_requires_display_modules_for_shipped_kernel(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            modconf = root / 'usr/lib/modprobe.d'
+            modconf.mkdir(parents=True)
+            (modconf / 'nvidia.conf').write_text('blacklist nouveau # installed by driver\n')
+            for release, pkgbase in [('stock', 'linux'), ('alternate', 'linux-lts')]:
+                kernel = root / 'usr/lib/modules' / release
+                kernel.mkdir(parents=True)
+                (kernel / 'pkgbase').write_text(pkgbase)
+            for release in ('alternate', 'stock'):
+                for name in ('nvidia', 'nvidia-drm', 'nvidia-modeset'):
+                    (root / 'usr/lib/modules' / release / (name + '.ko.zst')).touch()
+                if release == 'alternate':
+                    with self.assertRaisesRegex(RuntimeError, 'blacklists Nouveau'):
+                        graphics.validate_live_nouveau(root)
+            graphics.validate_live_nouveau(root)

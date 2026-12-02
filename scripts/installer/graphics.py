@@ -86,3 +86,22 @@ def select_packages(pacman, state, kernel=KERNEL, *,
     if any(device.is_symlink() for device in virtio_driver.glob('virtio[0-9]*')):
         packages.append('vulkan-virtio')
     return packages
+
+
+def validate_live_nouveau(root):
+    """A blacklisted Nouveau requires a replacement for the ISO's own kernel."""
+    configs = {}
+    for directory in ('usr/lib/modprobe.d', 'usr/local/lib/modprobe.d', 'run/modprobe.d', 'etc/modprobe.d'):
+        for path in (root / directory).glob('*.conf'):
+            configs[path.name] = path
+    if not any(re.search(r'^\s*blacklist\s+nouveau\s*(?:#.*)?$', path.read_text(), re.M)
+               for path in configs.values()):
+        return
+    kernels = [path.parent for path in (root / 'usr/lib/modules').glob('*/pkgbase')
+               if path.read_text().strip() == KERNEL]
+    if len(kernels) == 1:
+        modules = {path.name.split('.ko')[0].replace('-', '_')
+                   for path in kernels[0].rglob('nvidia*.ko*') if path.is_file()}
+        if {'nvidia', 'nvidia_modeset', 'nvidia_drm'} <= modules:
+            return
+    raise RuntimeError('Live image blacklists Nouveau without NVIDIA display modules for its kernel.')

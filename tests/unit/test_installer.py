@@ -252,12 +252,15 @@ class InstallerSafety(unittest.TestCase):
             (root / 'etc/fstab').write_text('UUID=test-root / ext4 defaults 0 1\n')
             (root / 'usr/share/limine').mkdir(parents=True)
             (root / 'usr/share/limine/limine-bios.sys').write_bytes(b'limine')
+            (root / 'etc/mkinitcpio.conf').write_text('MODULES=()\nHOOKS=(base)\n')
             with patch.object(configure, 'target', return_value=root), patch.object(configure, 'chroot') as chroot, patch.object(configure.cosmic, 'configure'):
                 configure.run(GS())
             calls = [c.args[1:] for c in chroot.call_args_list]
             self.assertLess(calls.index(('plymouth-set-default-theme', 'starch')),
                             calls.index(('mkinitcpio', '-P')))
-            hooks = (root / 'etc/mkinitcpio.conf.d/10-starch.conf').read_text().split()
+            self.assertFalse((root / 'etc/mkinitcpio.conf.d/10-starch.conf').exists())
+            hooks = (root / 'etc/mkinitcpio.conf').read_text().split()
+            self.assertIn('MODULES=()', hooks)
             self.assertLess(hooks.index('systemd'), hooks.index('plymouth'))
             self.assertLess(hooks.index('kms'), hooks.index('plymouth'))
             disk = {'blockdevices': [{'children': [{'partn': 1,
@@ -316,6 +319,7 @@ class InstallerSafety(unittest.TestCase):
             root = Path(d)
             (root / 'etc').mkdir()
             (root / 'etc/fstab').write_text(f'UUID={uuid} / ext4 defaults 0 1\n')
+            (root / 'etc/mkinitcpio.conf').write_text('HOOKS=(base)\n')
             with patch.object(configure, 'target', return_value=root), patch.object(configure, 'chroot'), patch.object(configure.cosmic, 'configure'):
                 configure.run(GS())
             self.assertEqual((root / 'etc/kernel/cmdline').read_text(),
@@ -335,6 +339,9 @@ class InstallerSafety(unittest.TestCase):
             def value(self, name):
                 return self.values.get(name)
 
+            def insert(self, name, value):
+                self.values[name] = value
+
         uuid = '12345678-1234-1234-1234-123456789abc'
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
@@ -344,6 +351,8 @@ class InstallerSafety(unittest.TestCase):
             (root / 'boot/efi/EFI/Linux/starch-linux.efi').write_bytes(b'uki')
             (root / 'etc').mkdir()
             (root / 'etc/fstab').write_text(f'UUID={uuid} / ext4 defaults 0 1\n')
+            self.seed_mkinitcpio_hooks(root)
+            (root / 'var/log/starch-installer').mkdir(parents=True)
             with patch.object(limine, 'target', return_value=root), \
                  patch.object(limine, 'selected_disk', return_value='/dev/vda'), \
                  patch.object(limine, 'output', return_value='1'), \
@@ -359,6 +368,27 @@ class InstallerSafety(unittest.TestCase):
             chroot.assert_any_call(
                 root, 'efibootmgr', '--create', '--disk', '/dev/vda', '--part', '1',
                 '--label', 'Starch Linux', '--loader', r'\EFI\Limine\BOOTX64.EFI')
+            def no_nvram(root, command, *args):
+                if command == 'efibootmgr':
+                    raise RuntimeError('firmware variable store full')
+            with patch.object(limine, 'target', return_value=root), \
+                 patch.object(limine, 'selected_disk', return_value='/dev/vda'), \
+                 patch.object(limine, 'output', return_value='1'), patch.object(limine, 'chroot', no_nvram):
+                limine.run(GS())
+                self.assertIn(r'\EFI\BOOT\BOOTX64.EFI', GS.values.pop('starchFirmwareWarning'))
+                self.assertIn('store full', (root / 'var/log/starch-installer/firmware-warning.txt').read_text())
+                with patch.object(limine.shutil, 'copyfile', side_effect=OSError('failed loader copy')):
+                    with self.assertRaisesRegex(OSError, 'failed loader copy'):
+                        limine.run(GS())
+                self.assertNotIn('starchFirmwareWarning', GS.values)
+
+    @staticmethod
+    def seed_mkinitcpio_hooks(root):
+        directory = root / 'usr/share/libalpm/hooks'
+        directory.mkdir(parents=True)
+        for operation, filename in [('Remove', '60-mkinitcpio-remove'), ('Upgrade', '90-mkinitcpio-install')]:
+            (directory / (filename + '.hook')).write_text(
+                f'[Trigger]\nType = Path\nOperation = {operation}\nTarget = usr/lib/modules/*/vmlinuz\n\n[Action]\n')
 
     def test_standard_kernel_passes_final_validation_and_prohibited_packages_fail(self):
         for firmware in ('bios', 'efi'):
@@ -385,6 +415,7 @@ class InstallerSafety(unittest.TestCase):
                 }
                 if firmware == 'efi':
                     files['boot/efi/EFI/Linux/starch-linux.efi'] = 'uki'
+                    files['usr/share/limine/BOOTX64.EFI'] = 'loader'
                     for location in ('Limine', 'BOOT'):
                         files[f'boot/efi/EFI/{location}/BOOTX64.EFI'] = 'loader'
                         files[f'boot/efi/EFI/{location}/limine.conf'] = limine.configuration('root')
@@ -419,10 +450,14 @@ class InstallerSafety(unittest.TestCase):
                         values = {'username': 'test', 'firmwareType': firmware}
                         gs = SimpleNamespace(value=values.get, insert=values.__setitem__)
                         versions = '\n'.join(f'{name} 1' for name in packages + ([extra] if extra else []))
+                        outputs = ['en_US.utf8']
+                        if firmware == 'efi':
+                            outputs.append('1 .linux 00000001 x\n2 .initrd 00000001 x\n3 .cmdline 00000001 x')
+                        outputs.append(versions)
                         with patch.object(validate, 'target', return_value=root), \
                              patch.object(validate, 'chroot'), patch.object(validate.cosmic, 'validate'), \
                              patch.object(validate, 'preserve_logs'), \
-                             patch.object(validate, 'output', side_effect=['en_US.utf8', versions]):
+                             patch.object(validate, 'output', side_effect=outputs):
                             if expected_error:
                                 with self.assertRaisesRegex(RuntimeError, expected_error):
                                     validate.run(gs)
@@ -435,6 +470,7 @@ class InstallerSafety(unittest.TestCase):
         for mode in ('efi', 'bios'):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as d:
                 root = Path(d)
+                self.seed_mkinitcpio_hooks(root)
                 with patch.object(limine, 'chroot') as chroot:
                     limine.install_maintenance(root, mode)
                 chroot.assert_called_once_with(root, '/usr/local/lib/starch/update-limine', '--setup', mode)
@@ -445,6 +481,7 @@ class InstallerSafety(unittest.TestCase):
                 pre = (hooks / '05-starch-limine-check.hook').read_text()
                 self.assertIn('When = PreTransaction', pre)
                 self.assertIn('AbortOnFail', pre)
+                self.assertEqual('usr/lib/modules/*/vmlinuz' in pre, mode == 'efi')
                 self.assertIn('update-limine --check', pre)
                 post = (hooks / '99-starch-limine.hook').read_text()
                 self.assertIn('When = PostTransaction', post)
@@ -460,8 +497,11 @@ class InstallerSafety(unittest.TestCase):
             shutil.copytree(ROOT / 'archiso/profile', profile, symlinks=True)
             stage.stage(profile)
             overlay = profile / 'airootfs/usr/share/starch-installer/target-overlay'
+            units = overlay / 'etc/systemd/system'
+            self.assertEqual([p.relative_to(units).as_posix() for p in units.rglob('*') if p.is_file() or p.is_symlink()],
+                             ['nftables.service.d/10-starch.conf'])
             for path in ('etc/passwd', 'etc/shadow', 'etc/sudoers.d/10-starch-live', 'etc/starch-live',
-                         'etc/systemd/system', 'etc/NetworkManager', 'home/liveuser',
+                         'etc/NetworkManager', 'home/liveuser',
                          'etc/systemd/sleep.conf.d', 'etc/skel/.config/kscreenlockerrc',
                          'etc/skel/.config/powerdevilrc'):
                 self.assertFalse((overlay / path).exists(), path)

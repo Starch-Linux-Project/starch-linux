@@ -5,3 +5,24 @@
 +    m_config->setAutoLogin( false );
 +    ui->checkBoxDoAutoLogin->setChecked( false );
 +    ui->checkBoxDoAutoLogin->hide();
+--- a/src/modules/users/Config.cpp
++++ b/src/modules/users/Config.cpp
+@@ -250,5 +250,18 @@ Config::loginNameStatus() const
+     // Although we've made the list lower-case, and the RE above forces lower-case, still pass the flag
++    static const QStringList targetAccounts = [] {
++        QFile names( QStringLiteral( "/usr/share/starch-installer/reserved-account-names" ) );
++        if ( !names.open( QIODevice::ReadOnly ) )
++        {
++            return QStringList();
++        }
++        return QString::fromUtf8( names.readAll() ).split( QLatin1Char( '\n' ), Qt::SkipEmptyParts );
++    }();
++    if ( targetAccounts.contains( m_loginName ) )
++    {
++        return tr( "This name belongs to a system user or group. Choose another username." );
++    }
++
+     if ( forbiddenLoginNames().contains( m_loginName, Qt::CaseInsensitive ) )
+     {
+         return tr( "'%1' is not allowed as username." ).arg( m_loginName );
+     }

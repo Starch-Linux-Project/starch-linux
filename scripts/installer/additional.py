@@ -4,7 +4,11 @@ import re
 import sys
 from types import SimpleNamespace
 
-from runtime import LOG, chroot, preserve_logs, require_live, target
+from runtime import CommandInterrupted, LOG, chroot, preserve_logs, require_live, target
+
+
+class TransactionInterrupted(RuntimeError):
+    """Stop scheduling packages until the owner can inspect pacman state."""
 
 
 def install(gs, kind, name):
@@ -21,13 +25,20 @@ def install(gs, kind, name):
         if kind == 'pacman':
             # Reject groups and use only the target's existing repositories/databases.
             chroot(root, 'pacman', '-Si', '--', name)
-            chroot(root, 'pacman', '-S', '--needed', '--noconfirm', '--', name)
+            chroot(root, 'pacman', '-Sw', '--needed', '--noconfirm', '--', name)
+            try:
+                chroot(root, 'pacman', '-S', '--needed', '--noconfirm', '--', name, timeout=None)
+            except CommandInterrupted as error:
+                raise TransactionInterrupted(f'Pacman transaction interrupted while installing {name}. '
+                                             'Review the target pacman log before retrying.') from error
             chroot(root, 'pacman', '-Q', '--', name)
         else:
             chroot(root, 'flatpak', 'remote-add', '--system', '--if-not-exists',
                    'flathub', 'https://dl.flathub.org/repo/flathub.flatpakrepo')
             chroot(root, 'flatpak', 'install', '--system', '--noninteractive',
-                   '--assumeyes', '--or-update', 'flathub', 'app/' + name)
+                   '--assumeyes', '--or-update', '--no-deploy', 'flathub', 'app/' + name)
+            chroot(root, 'flatpak', 'install', '--system', '--noninteractive',
+                   '--assumeyes', '--or-update', '--no-pull', 'flathub', 'app/' + name, timeout=None)
             chroot(root, 'flatpak', 'info', '--system', 'app/' + name)
     finally:
         preserve_logs(root)
@@ -52,6 +63,9 @@ def main():
     try:
         request = json.load(sys.stdin)
         install(SimpleNamespace(value=request['state'].get), request['kind'], request['name'])
+    except TransactionInterrupted as error:
+        status, detail = 'interrupted', str(error)
+        print(detail, flush=True)
     except Exception as error:
         status, detail = 'warning', str(error)
         print(f'Warning: {detail}', flush=True)
@@ -59,8 +73,9 @@ def main():
         record_result(request, status, detail)
     except Exception as error:
         print(f'Warning: could not preserve optional software result: {error}', flush=True)
-        status = 'warning'
-    return 0 if status == 'installed' else 1
+        if status != 'interrupted':
+            status = 'warning'
+    return {'installed': 0, 'warning': 1, 'interrupted': 2}[status]
 
 
 if __name__ == '__main__':

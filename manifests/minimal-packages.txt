@@ -2,6 +2,7 @@ base
 dbus-broker-units
 linux
 linux-firmware
+linux-firmware-marvell
 sof-firmware
 mkinitcpio
 limine
@@ -13,6 +14,7 @@ sudo
 fish
 fuse2
 networkmanager
+modemmanager
 mesa
 qt6-wayland
 pipewire

@@ -25,6 +25,10 @@ def require_live():
         raise RuntimeError('The installer must run as root inside the Starch live ISO.')
 
 
+class CommandInterrupted(RuntimeError):
+    """The command or chroot wrapper reported termination by a signal."""
+
+
 def command(argv, timeout=3600, *, umask=-1):
     """No shell expansion, and no password-bearing commands enter this log."""
     with LOG.open('a') as log:
@@ -43,6 +47,8 @@ def command(argv, timeout=3600, *, umask=-1):
                 os.killpg(proc.pid, signal.SIGKILL)
                 proc.wait()
             raise RuntimeError(f'{argv[0]} timed out; its process group was stopped. See {LOG}.') from None
+    if status < 0 or status in (129, 130, 137, 143):
+        raise CommandInterrupted(f"{argv[0]} interrupted (exit {status}). See {LOG}.")
     if status:
         raise RuntimeError(f'{argv[0]} failed (exit {status}). See {LOG}.')
 
@@ -268,8 +274,8 @@ def put(root, relative, content, mode=0o644):
     path.chmod(mode)
 
 
-def chroot(root, *argv):
-    command(['arch-chroot', root, *argv])
+def chroot(root, *argv, timeout=3600):
+    command(['arch-chroot', root, *argv], timeout=timeout)
 
 
 def preserve_logs(root):

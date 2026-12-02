@@ -6,6 +6,7 @@ import shutil
 
 from runtime import chroot, output, selected_disk, target
 from profiles import KERNEL
+from limine_update import digest
 
 
 def root_uuid(fstab):
@@ -38,8 +39,18 @@ def install_maintenance(root, mode):
     trigger = '[Trigger]\nOperation = Install\nOperation = Upgrade\nType = Package\nTarget = limine\n\n'
     for name, when, args in (('05-starch-limine-check', 'PreTransaction', ' --check'),
                              ('99-starch-limine', 'PostTransaction', '')):
+        triggers = trigger
+        if mode == 'efi' and when == 'PreTransaction':
+            # Cover the kernel, firmware, and other paths watched by this
+            # target's packaged mkinitcpio hooks, including kernel removal.
+            for hook in ('60-mkinitcpio-remove.hook', '90-mkinitcpio-install.hook'):
+                contents = (root / 'usr/share/libalpm/hooks' / hook).read_text()
+                section, action, _ = contents.partition('[Action]')
+                if not action or '[Trigger]' not in section:
+                    raise RuntimeError(f'Cannot read mkinitcpio triggers in {hook}')
+                triggers += section
         (hooks / (name + '.hook')).write_text(
-            trigger + '[Action]\nDescription = Checking/deploying the Starch Limine loader...\n'
+            triggers + '[Action]\nDescription = Checking/deploying the Starch Limine loader...\n'
             + f'When = {when}\nExec = /usr/local/lib/starch/update-limine{args}\n'
             + ('AbortOnFail\n' if when == 'PreTransaction' else ''))
 
@@ -53,7 +64,7 @@ def run(gs):
         esp = root / 'boot/efi'
         source = root / 'usr/share/limine/BOOTX64.EFI'
         uki = esp / f'EFI/Linux/starch-{kernel}.efi'
-        if not source.is_file() or not uki.is_file():
+        if not source.is_file() or not uki.is_file() or not source.stat().st_size or not uki.stat().st_size:
             raise RuntimeError('The Limine EFI executable or Starch UKI is missing.')
         for relative in ('EFI/Limine', 'EFI/BOOT'):
             loader = esp / relative
@@ -64,6 +75,15 @@ def run(gs):
         (esp / 'EFI/BOOT/limine.conf').write_text(config)
 
         install_maintenance(root, 'efi')
+        source_hash = digest(source)
+        for location in ('Limine', 'BOOT'):
+            directory = esp / 'EFI' / location
+            if digest(directory / 'BOOTX64.EFI') != source_hash or (directory / 'limine.conf').read_text() != config:
+                raise RuntimeError(f'Invalid installed EFI loader or configuration in {directory}')
+        # Only a fresh erase installation establishes fallback ownership.
+        state = root / 'etc/starch/limine-fallback.sha256'
+        state.parent.mkdir(parents=True, exist_ok=True)
+        state.write_text(source_hash + '\n')
 
         partitions = gs.value('partitions') or []
         esps = [p for p in partitions if p.get('mountPoint') == '/boot/efi']
@@ -72,8 +92,14 @@ def run(gs):
         part_number = output(['lsblk', '-d', '-n', '-o', 'PARTN', '--', esps[0]['device']])
         if not part_number.isdigit():
             raise RuntimeError('Could not identify the EFI system partition number.')
-        chroot(root, 'efibootmgr', '--create', '--disk', disk, '--part', part_number,
-               '--label', 'Starch Linux', '--loader', r'\EFI\Limine\BOOTX64.EFI')
+        try:
+            chroot(root, 'efibootmgr', '--create', '--disk', disk, '--part', part_number,
+                   '--label', 'Starch Linux', '--loader', r'\EFI\Limine\BOOTX64.EFI')
+        except RuntimeError as error:
+            warning = (f'Could not register Starch in the firmware boot menu ({error}). '
+                       r'Select the installed disk or the fallback file \EFI\BOOT\BOOTX64.EFI in firmware.')
+            gs.insert('starchFirmwareWarning', warning)
+            (root / 'var/log/starch-installer/firmware-warning.txt').write_text(warning + '\n')
         return
 
     tree = json.loads(output(['lsblk', '--json', '--tree', '-o', 'PATH,PARTN,PARTTYPE', '--', disk]))

@@ -127,6 +127,9 @@ mapfile -t live_requests < <(sed 's/#.*//; /^[[:space:]]*$/d' "$run_dir/profile/
 "${live_pacman[@]}" -Sp --noconfirm --print-format '%r %n %v' -- "${live_requests[@]}" >"$run_dir/live-resolution.txt"
 PYTHONPATH="$REPO_ROOT/scripts/installer" python3 -B -c \
     'from profiles import check_cosmic_closure; import sys; check_cosmic_closure(sys.stdin.read(), live=True)' <"$run_dir/live-resolution.txt"
+# Let the live image derive reserved account names from the target package closure.
+mapfile -t target_requests < "$REPO_ROOT/manifests/minimal-packages.txt"
+"${live_pacman[@]}" -Sp --noconfirm --print-format '%n' -- "${target_requests[@]}" >"$run_dir/profile/airootfs/usr/share/starch-installer/target-package-names.txt"
 if ! pacman -Q archiso >"$output/build-report.txt"; then
     printf 'archiso package version unavailable (host pacman query failed)\n' >"$output/build-report.txt"
     sha256sum -- "$(command -v mkarchiso)" >>"$output/build-report.txt"

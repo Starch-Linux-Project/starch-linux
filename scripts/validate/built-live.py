@@ -9,11 +9,15 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'installer'
 from cosmic import GREETER_COMMAND, PINS, validate_vendor_units
 from media_defaults import validate_defaults
 from profiles import check_cosmic_packages
+from graphics import validate_live_nouveau
 
 root = pathlib.Path(sys.argv[1])
 data = root / "usr/share/starch-installer"
 packages = pathlib.Path(sys.argv[2]).read_text()
 check_cosmic_packages(dict(line.split() for line in packages.splitlines() if line.strip()), live=True)
+validate_live_nouveau(root)
+reserved = set((data / 'reserved-account-names').read_text().splitlines())
+assert {'bin', 'mail', 'audio'} <= reserved and 'starch-test-owner' not in reserved
 users = {row.split(":")[0]: row.split(":") for row in (root / "etc/passwd").read_text().splitlines()}
 assert users["liveuser"][6] == "/usr/bin/fish", "Live user missing or wrong shell"
 assert users["root"][6] == "/usr/bin/bash", "Root shell must be Bash"

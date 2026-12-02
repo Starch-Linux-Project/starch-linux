@@ -120,10 +120,6 @@ class CosmicTarget(unittest.TestCase):
             add_media_desktops(root)
             media_defaults.write_defaults(root)
             (root / 'etc/pam.d/sddm').write_text('auth include system-login\n')
-            for manager in ('greetd', 'sddm', 'lightdm'):
-                mask = root / ('etc/systemd/system/' + manager + '.service')
-                mask.parent.mkdir(parents=True, exist_ok=True)
-                mask.symlink_to('/dev/null')
             with patch.object(cosmic, 'chroot') as calls:
                 cosmic.configure(root)
                 cosmic.validate(root, home)
@@ -207,10 +203,6 @@ class CosmicTarget(unittest.TestCase):
             old.symlink_to('/usr/lib/systemd/system/sddm.service')
             with patch.object(cosmic, 'chroot'):
                 cosmic.configure(root)
-            masked = subprocess.run(['systemctl', '--root', str(root), 'mask',
-                                     'sddm.service', 'lightdm.service', 'greetd.service'],
-                                    capture_output=True, text=True)
-            self.assertEqual(masked.returncode, 0, masked.stderr)
             result = subprocess.run(['systemctl', '--root', str(root), 'enable', '--force',
                                      'cosmic-greeter.service'], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -218,8 +210,7 @@ class CosmicTarget(unittest.TestCase):
             self.assertTrue(alias.is_symlink())
             self.assertTrue(str(alias.readlink()).endswith('/cosmic-greeter.service'))
             for manager in ('sddm', 'lightdm', 'greetd'):
-                self.assertEqual((root / ('etc/systemd/system/' + manager + '.service')).readlink(),
-                                 Path('/dev/null'))
+                self.assertFalse((root / ('etc/systemd/system/' + manager + '.service')).is_symlink())
             self.assertEqual(str(alias.readlink()), '/usr/lib/systemd/system/cosmic-greeter.service')
             for unit in ('cosmic-greeter.service', 'cosmic-greeter-daemon.service'):
                 self.assertFalse((root / 'etc/systemd/system' / unit).exists())

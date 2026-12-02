@@ -213,7 +213,7 @@ def stage(profile, luu_input=None, wallpaper_input=None, theme_input=None):
     shutil.copytree(SOURCE / 'packages/starch-rotation/root', data / 'rotation-overlay', dirs_exist_ok=True,
                     ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
     # Explicit allowlist: none of the live user, sudo or network state is copied.
-    for relative in ('etc/nftables.conf', 'etc/fastfetch/config.jsonc',
+    for relative in ('etc/nftables.conf', 'etc/systemd/system/nftables.service.d/10-starch.conf', 'etc/fastfetch/config.jsonc',
                      'usr/share/starch/fastfetch-text', 'usr/share/starch/splash-starch.bmp',
                      'usr/share/plymouth/themes/starch'):
         source = fs / relative

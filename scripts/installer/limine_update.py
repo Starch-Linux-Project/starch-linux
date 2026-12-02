@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 """Fail-closed maintenance for Starch's plain GPT boot layout."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,7 @@ import sys
 import tempfile
 
 CONFIG = Path('/etc/starch/limine.json')
+FALLBACK_HASH = CONFIG.with_name('limine-fallback.sha256')
 BIOS_GUID = '21686148-6449-6e6f-744e-656564454649'
 
 
@@ -65,22 +67,41 @@ def validate(mode, expected=None):
         identity.update(partuuid=bios['partuuid'], ptuuid=disk['ptuuid'])
     require(expected is None or expected == identity, 'Installed boot storage identity changed')
     source = Path('/usr/share/limine') / ('BOOTX64.EFI' if mode == 'efi' else 'limine-bios.sys')
-    require(source.is_file() and os.access(source, os.R_OK), f'Missing or unreadable loader: {source}')
-    if bios:
-        require(shutil.which('limine'), 'Missing limine bios-install utility')
     destinations = ([mount / 'EFI/Limine/BOOTX64.EFI', mount / 'EFI/BOOT/BOOTX64.EFI']
                     if mode == 'efi' else [mount / 'limine/limine-bios.sys'])
-    for dest in destinations:
+    for dest in destinations[:1]:
         require(dest.parent.is_dir() and dest.parent.resolve().is_relative_to(mount.resolve())
                 and not dest.is_symlink() and os.access(dest.parent, os.W_OK), 'Unsafe loader directory')
         require(os.stat(dest.parent).st_dev == os.stat(mount).st_dev, 'Nested loader filesystem')
     return identity, disk, bios, source, destinations
 
 
+def digest(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def owns_fallback(path, previous):
+    return (previous and path.parent.is_dir() and not path.is_symlink() and path.is_file()
+            and digest(path) == previous)
+
+
 def deploy(expected, check=False):
     _, disk, bios, source, destinations = validate(expected['mode'], expected)
     if check:
         return
+    require(source.is_file() and source.stat().st_size, f'Missing or empty loader: {source}')
+    fallback = None
+    previous = None
+    if expected['mode'] == 'efi':
+        primary, fallback = destinations
+        previous = FALLBACK_HASH.read_text().strip() if FALLBACK_HASH.is_file() else None
+        destinations = [primary]
+        if owns_fallback(fallback, previous):
+            require(fallback.parent.resolve() == fallback.parent
+                    and os.stat(fallback.parent).st_dev == os.stat(primary.parent).st_dev,
+                    'Unsafe fallback directory')
+            destinations.append(fallback)
     staged = []
     try:
         for dest in destinations:
@@ -95,7 +116,22 @@ def deploy(expected, check=False):
         if bios:
             subprocess.run(['limine', 'bios-install', disk['path'], str(bios['partn'])], check=True)
         for name, dest in staged:
+            if dest == fallback and not owns_fallback(dest, previous):
+                continue
+            if dest == fallback:
+                deployed_hash = digest(name)
             os.replace(name, dest)
+            if dest == fallback:
+                # A failed state update leaves the previous hash in place.
+                with tempfile.NamedTemporaryFile(dir=FALLBACK_HASH.parent, delete=False) as state:
+                    state_path = Path(state.name)
+                    try:
+                        state.write((deployed_hash + '\n').encode())
+                        state.flush()
+                        os.fsync(state.fileno())
+                        os.replace(state_path, FALLBACK_HASH)
+                    finally:
+                        state_path.unlink(missing_ok=True)
         os.sync()
     finally:
         for name, _ in staged:

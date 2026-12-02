@@ -2,6 +2,7 @@
 // Run only in the isolated test chroot with software-helper.py substituted.
 #include "GlobalStorage.h"
 #include "JobQueue.h"
+#include "Settings.h"
 #include "Job.h"
 #include "utils/PluginFactory.h"
 #include "viewpages/ViewStep.h"
@@ -9,6 +10,8 @@
 #include <QDialog>
 #include <QEventLoop>
 #include <QFile>
+#include <QLabel>
+#include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPluginLoader>
 #include <QPushButton>
@@ -32,8 +35,25 @@ public:
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
+    Calamares::Settings::init(QStringLiteral("/etc/calamares/settings.conf"));
     Calamares::JobQueue queue;
     auto* gs = queue.globalStorage();
+    QPluginLoader usersLoader("/usr/lib/calamares/modules/users/libcalamares_viewmodule_users.so");
+    auto* usersFactory = qobject_cast<CalamaresPluginFactory*>(usersLoader.instance());
+    check(usersFactory, "Could not load users plugin");
+    auto* usersStep = usersFactory->create<Calamares::ViewStep>();
+    auto* usersPage = usersStep->widget();
+    auto* username = usersPage->findChild<QLineEdit*>("textBoxLoginName");
+    auto* warning = usersPage->findChild<QLabel*>("labelUsernameError");
+    check(username && warning, "Missing username field or inline status");
+    for (const QString name : {"bin", "mail", "audio"}) {
+        username->textEdited(name);
+        check(warning->text().contains("system user or group") && !usersStep->isNextEnabled(),
+              "Reserved username accepted");
+    }
+    username->textEdited("starch-test-owner");
+    check(warning->text().isEmpty(), "Correcting username did not clear the collision");
+    delete usersStep;
     QPluginLoader loader("/usr/lib/calamares/modules/starchsoftware/libcalamares_viewmodule_starchsoftware.so");
     auto* factory = qobject_cast<CalamaresPluginFactory*>(loader.instance());
     check(factory, "Could not load software plugin");
@@ -109,6 +129,11 @@ int main(int argc, char** argv)
     check(result.count("Installed: foo") == 1, "Duplicate package installed twice");
     check(result.contains("Warning: failed to install missing") && result.contains("Installed: bar")
           && result.count("Installed: org.example.App") == 1, "Warning did not continue remaining installs");
+    QFile::remove("/tmp/starch-software-test.log");
+    pacman->setPlainText("foo interrupted bar");
+    result = run(false);
+    check(result.contains("Transaction interrupted") && result.contains("Skipped: bar"),
+          "Interrupted transaction did not stop remaining requests");
     QFile::remove("/tmp/starch-software-test.log");
     pacman->setPlainText("foo bar");
     result = run(true);

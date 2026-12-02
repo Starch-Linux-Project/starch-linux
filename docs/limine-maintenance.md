@@ -1,14 +1,24 @@
 # Installed Limine maintenance
 
 The installer installs `/usr/local/lib/starch/update-limine`, enrolls the boot
-identity in `/etc/starch/limine.json`, and installs pre/post pacman hooks for all
-three desktop profiles. Python is required on the installed system.
+identity in `/etc/starch/limine.json`, and installs pre/post pacman hooks.
+Fresh EFI installations also record the SHA-256 digest of their fallback
+loader in `/etc/starch/limine-fallback.sha256`. Python is required.
 
 The current [upstream BIOS/GPT procedure](https://github.com/Limine-Bootloader/Limine/blob/v12.x/USAGE.md#biosgpt)
 requires both `limine bios-install DEVICE PARTITION_NUMBER` and the
 `limine-bios.sys` file. Copying the file alone does not refresh the embedded
 stages. Maintenance refreshes both; it never rewrites the boot menu, kernels,
 initramfs, UKIs, or kernel options.
+
+The pre-transaction check verifies the storage before changing packages.
+Fresh EFI installations include the triggers from the target's packaged
+mkinitcpio install and removal hooks in this check. The Limine post-hook
+validates the newly installed loader, permitting a reinstall to repair a
+missing package file. EFI deployment refreshes the dedicated loader and
+updates the shared fallback only when its current digest matches Starch's
+last deployment. Removed or replaced fallbacks and installations without
+recorded ownership retain the owner's choice.
 
 Validation requires a unique UUID-based vfat fstab entry and an actual writable
 mount of that filesystem. BIOS additionally requires a plain GPT disk, exactly
@@ -56,6 +66,11 @@ When = PreTransaction
 Exec = /usr/local/lib/starch/update-limine --check
 AbortOnFail
 ```
+
+For EFI, also copy the complete `[Trigger]` sections from the installed
+`/usr/share/libalpm/hooks/60-mkinitcpio-remove.hook` and
+`/usr/share/libalpm/hooks/90-mkinitcpio-install.hook` before the pre-hook's
+`[Action]` section. Review these triggers when mkinitcpio changes its hooks.
 
 Create or replace `/etc/pacman.d/hooks/99-starch-limine.hook`:
 

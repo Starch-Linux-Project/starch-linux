@@ -37,7 +37,13 @@ def run(gs):
     put(root, 'etc/issue.net', 'Starch Linux\n')
     put(root, 'etc/systemd/zram-generator.conf', '[zram0]\nzram-size = min(ram / 2, 4096)\ncompression-algorithm = zstd\n')
     splash_hook = '' if gs.value('firmwareType') == 'efi' else ' plymouth'
-    put(root, 'etc/mkinitcpio.conf.d/10-starch.conf', f'HOOKS=(base systemd autodetect microcode modconf kms{splash_hook} keyboard sd-vconsole block filesystems fsck)\n')
+    config = root / 'etc/mkinitcpio.conf'
+    hooks = f'HOOKS=(base systemd autodetect microcode modconf kms{splash_hook} keyboard sd-vconsole block filesystems fsck)'
+    original = config.read_text()
+    updated, count = re.subn(r'^HOOKS=\([^\n]*\)$', hooks, original, flags=re.M)
+    if count != 1:
+        raise RuntimeError('Expected one active HOOKS array in the packaged mkinitcpio.conf.')
+    config.write_text(updated)
     if gs.value('firmwareType') == 'efi':
         fstab = (root / 'etc/fstab').read_text()
         match = re.search(r'^UUID=(\S+)\s+/\s+ext4\s', fstab, re.M)
@@ -57,7 +63,7 @@ def run(gs):
     chroot(root, 'passwd', '--lock', 'root')
     chroot(root, 'nft', '--check', '--file', '/etc/nftables.conf')
     chroot(root, 'systemctl', 'enable', 'NetworkManager.service', 'nftables.service',
-           'power-profiles-daemon.service', 'bluetooth.service')
+           'power-profiles-daemon.service', 'bluetooth.service', 'ModemManager.service')
     chroot(root, 'systemctl', 'set-default', 'graphical.target')
     cosmic.configure(root)
     seed_greeter_wallpaper(root, gs.value('username'))

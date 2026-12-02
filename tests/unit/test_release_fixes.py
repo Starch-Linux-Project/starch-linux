@@ -212,6 +212,8 @@ class LimineUpdateSafety(unittest.TestCase):
              patch.object(update.subprocess, 'run') as disk_write:
             stat.return_value.st_dev = 1
             if failure:
+                if failure == 'missing-source':
+                    update.deploy(expected, check=True)
                 with self.assertRaises((RuntimeError, update.subprocess.SubprocessError)):
                     update.deploy(expected)
             else:
@@ -241,9 +243,11 @@ class LimineUpdateSafety(unittest.TestCase):
                 for dest in destinations:
                     dest.write_bytes(b'old loader')
                 expected = {'mode': mode}
+                marker = root / 'ownership'
+                marker.write_text(update.digest(destinations[-1]))
                 result = (expected, {'path': '/dev/verified'}, {'partn': 7} if mode == 'bios' else None,
                           source, destinations)
-                with patch.object(update, 'validate', return_value=result) as validate, \
+                with patch.object(update, 'FALLBACK_HASH', marker), patch.object(update, 'validate', return_value=result) as validate, \
                      patch.object(update.subprocess, 'run') as install, patch.object(update.os, 'sync'):
                     update.deploy(expected)
                 self.assertEqual(validate.call_count, 2)
@@ -252,5 +256,32 @@ class LimineUpdateSafety(unittest.TestCase):
                 else:
                     install.assert_not_called()
                 self.assertTrue(all(d.read_bytes() == b'new loader' for d in destinations))
+                if mode == 'efi':
+                    self.assertEqual(marker.read_text().strip(), update.digest(source))
+                    for state in ('replaced', 'deleted', 'unknown', 'failed'):
+                        with self.subTest(state=state), patch.object(update, 'validate', return_value=result), \
+                             patch.object(update, 'FALLBACK_HASH', marker), patch.object(update.os, 'sync'):
+                            primary, fallback = destinations
+                            primary.write_text('outdated')
+                            fallback.write_text('owner loader')
+                            marker.write_text('old hash')
+                            if state == 'deleted':
+                                fallback.unlink()
+                            elif state == 'unknown':
+                                marker.unlink()
+                            elif state == 'failed':
+                                old_hash = update.digest(fallback)
+                                marker.write_text(old_hash)
+                                with patch.object(update.os, 'replace', side_effect=OSError('failed')):
+                                    with self.assertRaises(OSError):
+                                        update.deploy(expected)
+                                self.assertEqual(marker.read_text(), old_hash)
+                                continue
+                            update.deploy(expected)
+                            self.assertEqual(primary.read_text(), 'new loader')
+                            if state == 'deleted':
+                                self.assertFalse(fallback.exists())
+                            else:
+                                self.assertEqual(fallback.read_text(), 'owner loader')
                 self.assertEqual(menu.read_text(), 'custom menu and kernel options')
                 self.assertFalse(list(root.glob('.starch-limine-*')))

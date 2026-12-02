@@ -270,7 +270,7 @@ Calamares package.
 
 `profiles.py` audits the resolved COSMIC dependency closure for both
 environments and accepts patch updates within the supported COSMIC 1.12 series.
-Arch greeter and OSD additionally require the reviewed package releases. Review
+ISO validation pins the reviewed Arch greeter and OSD releases. Target preflight accepts packaging revisions of the reviewed upstream versions. Review
 defaults, startup, greeter/locking, portals, keyboard, and display command
 formats before accepting new COSMIC releases. The live installer uses COSMIC's
 session keyboard for touch input. Kdialog brings in KWallet through KIO.
@@ -329,7 +329,7 @@ Starch service drop-ins. Keep the custom greeter launcher provisionally until it
 bus/environment equivalence is tested; retain scoped `starch-greetd` PAM/keyring
 integration. The reviewed Arch greeter 1:1.11.0-1 selects `login` for locking via
 its packaging revert. COSMIC OSD supplies polkit.
-Arch greeter/OSD package releases are audited exactly before fresh installation.
+Test login, lock-screen authentication and native polkit behavior when reviewing a new ISO baseline.
 Do not turn installer configuration into an installed-system migration. See
 `docs/cosmic.md` and the reversible procedure in `docs/cosmic-migration.md`.
 

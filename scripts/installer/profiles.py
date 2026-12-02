@@ -66,7 +66,7 @@ def check_cosmic_packages(versions, *, live=False):
     unexpected = forbidden & versions.keys()
     if unexpected:
         raise RuntimeError('Incompatible COSMIC dependencies: ' + ', '.join(sorted(unexpected)))
-    required = set(COSMIC_PACKAGES)
+    required = set(COSMIC_PACKAGES) | {"linux-firmware-marvell", "modemmanager"}
     missing = required - versions.keys()
     if missing:
         raise RuntimeError('Missing COSMIC packages: ' + ', '.join(sorted(missing)))
@@ -77,8 +77,10 @@ def check_cosmic_packages(versions, *, live=False):
                  'xdg-desktop-portal-cosmic'):
         version = versions[name]
         if name in AUTH_PACKAGES:
-            if version != AUTH_RELEASE:
-                mismatches.append(f'{name} {version} (reviewed Arch release {AUTH_RELEASE})')
+            expected = AUTH_RELEASE if live else AUTH_RELEASE.rsplit('-', 1)[0]
+            actual = version if live else version.rsplit('-', 1)[0]
+            if actual != expected:
+                mismatches.append(f'{name} {version} (expected {expected})')
         else:
             upstream = version.split(':')[-1].rsplit('-', 1)[0]
             if not re.fullmatch(re.escape(COSMIC_SERIES) + r'\.[0-9]+', upstream):

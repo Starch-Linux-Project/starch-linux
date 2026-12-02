@@ -14,7 +14,7 @@ See [keyboard](virtual-keyboard.md) and [rotation](rotation.md) controls.
 Arch supplies `cosmic-greeter.service`, `cosmic-greeter-daemon.service`, their
 binaries, D-Bus policy, account/directory declarations, the native COSMIC OSD
 polkit agent, and the COSMIC session launcher. Fresh installations enable the
-vendor display manager and mask competing greetd/SDDM/LightDM services. They
+vendor display manager through its display-manager.service alias. They
 have no full Starch unit replacements or service drop-ins, so pacman updates
 to the vendor units take effect normally on subsequent service loads/reboots.
 The vendor unit orders startup after its daemon and requests it with `Wants=`.
@@ -34,7 +34,7 @@ The installer still manages:
   greeter settings state and suppresses output instead. Equivalent greeter
   environment, bus lifetime and diagnostic behavior need a booted comparison
   before this helper can safely be retired. No new launcher is introduced.
-- Display-manager selection, masks, graphical boot and global enablement of
+- Display-manager selection, graphical boot and global enablement of
   upstream PipeWire sockets/WirePlumber; normal power-management defaults.
 - Panel/dock/favorites, theme/accent, wallpaper, tiling, OSK and Viewer/VLC MIME
   defaults. User homes are seeded before account creation, not reset on updates.
@@ -79,13 +79,11 @@ COSMIC OSD 1:1.11.0-1 registers its native polkit agent, so the additional GNOME
 agent is absent from fresh installations and live media.
 
 `profiles.py` accepts upstream 1.12.x patch releases for the checked COSMIC
-components. Greeter and OSD require Arch `extra/1:1.12.0-1` because a packaging
+components. ISO release checks require greeter and OSD from Arch `extra/1:1.12.0-1` because a packaging
 revision can change locker PAM selection or native agent activation.
 The [Arch 1.12 greeter recipe](https://gitlab.archlinux.org/archlinux/packaging/packages/cosmic-greeter/-/blob/1-1.12.0-1/PKGBUILD)
 retains the PAM revert. The [1.12 OSD](https://github.com/pop-os/cosmic-osd/blob/epoch-1.12.0/src/components/app.rs)
-still subscribes to its polkit agent. Review a new minor series or either
-authentication package revision before accepting it. This is an installer gate, not an installed-system
-pacman version lock. No custom COSMIC package or repository is introduced;
+still subscribes to its polkit agent. Online installation accepts Arch pkgrel rebuilds of those reviewed upstream versions. Target validation checks the greeter's PAM integration, packaged units, session and executables. Verify actual login, lock/unlock and native polkit prompts when approving a new ISO package release. No custom COSMIC package or repository is introduced;
 Linux Update Utility remains outside pacman.
 
 Evidence: [Arch greeter recipe](https://gitlab.archlinux.org/archlinux/packaging/packages/cosmic-greeter/-/blob/main/PKGBUILD),

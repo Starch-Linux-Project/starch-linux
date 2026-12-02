@@ -62,7 +62,6 @@ def configure(root):
         raise RuntimeError('The packaged COSMIC launcher changed; review session integration.')
     write_login(root)
     # Only our configured greetd instance owns the seat.
-    chroot(root, 'systemctl', 'mask', 'greetd.service', 'sddm.service', 'lightdm.service')
     chroot(root, 'systemctl', 'enable', '--force', 'cosmic-greeter.service')
     chroot(root, 'systemctl', '--global', 'enable', 'pipewire.socket',
            'pipewire-pulse.socket', 'wireplumber.service')
@@ -140,10 +139,6 @@ def validate(root, home):
     # The reviewed Arch greeter reverts the locker PAM change to use login.
     # Do not infer runtime PAM selection from an unused cosmic-greeter file.
     chroot(root, 'test', '-r', '/etc/pam.d/login')
-    for service in ('greetd', 'sddm', 'lightdm'):
-        mask = root / ('etc/systemd/system/' + service + '.service')
-        if not mask.is_symlink() or str(mask.readlink()) != '/dev/null':
-            raise RuntimeError('Competing login service must be masked: ' + service)
     chroot(root, 'systemctl', 'is-enabled', 'cosmic-greeter.service')
     chroot(root, 'test', '/etc/systemd/system/display-manager.service', '-ef',
            '/usr/lib/systemd/system/cosmic-greeter.service')

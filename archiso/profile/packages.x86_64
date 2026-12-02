@@ -142,6 +142,11 @@ kdialog
 fish
 fuse2
 mesa
+vulkan-intel
+vulkan-radeon
+vulkan-nouveau
+vulkan-virtio
+vulkan-swrast
 qt6-wayland
 xorg-xwayland
 networkmanager

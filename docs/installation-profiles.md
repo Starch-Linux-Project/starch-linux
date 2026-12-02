@@ -33,7 +33,7 @@ live package-manager output. Each request is checked in the installed package
 database before being reported as installed. **Skip remaining
 optional installs** waits for the current transaction to finish, then skips the
 rest without interrupting package writes. Failed or invalid requests appear as
-warnings; other requests continue, and the completed OS installation is neither
+warnings. An interrupted pacman transaction is reported separately and skips remaining requests for inspection. Downloads use a time limit. Package writes and hooks may finish at their own pace. For ordinary unavailable packages, other requests continue, and the completed OS installation is neither
 failed nor rolled back. Results remain visible until you choose **Continue**,
 including when all requests succeeded. Failure output stays in the results when the next request
 starts. Per-request outcomes and package command logs are retained under

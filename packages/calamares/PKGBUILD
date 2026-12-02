@@ -2,7 +2,7 @@
 
 pkgname=calamares-starch
 pkgver=3.3.14
-pkgrel=19
+pkgrel=20
 pkgdesc='Qt 6 system installer framework, reduced for Starch Linux'
 arch=(x86_64)
 url='https://calamares.io/'
@@ -43,9 +43,9 @@ sha256sums=(
     50a08d24aa649405b7e6173b77a73fe7a828de709675778abccf4c8b27d73f82
     179d0ffb19b114f5055e7f0da239a52685e7003cb48f146ad1b36efc71809084
     24a957415dc4b98895f8ec6bb3224c74fab70b92685fc3b1e1d57967c563bcd8
-    67385cec233320228c72ea51791bb8ed2ac42c684d7e69d860cba88d5a4b63b4
+    8837c0bc29397feb630223d3b56e830eebf3b530b4adcb4e5bba43bc70996841
     4ac0435a91f77cf0625f64bbd74ab59fbe4070d53468f15eaa1b2669298c375c
-    534c9111f765da0eedcd2a82b4cae9523e83bf22f6c95280c6bf23b9c971c0e5
+    dff03bdc056b75b25e154e507461e07915d1927b1a1f9083ace36af9372984e9
 )
 
 prepare() {
