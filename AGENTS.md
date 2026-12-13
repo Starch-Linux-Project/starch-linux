@@ -66,8 +66,8 @@ provides a graphical, online, erase-disk installer using Calamares.
 
 Shared installed-system behavior includes ext4, Limine, zram, NetworkManager,
 PipeWire, Flatpak/Flathub, and Linux Update Utility. Fish is the standard user's
-default shell. Flatpak applications are not preinstalled merely because Flathub
-is configured.
+default shell. Target configuration enables Flathub and COSMIC system-wide,
+refreshes both catalogs and installs Enroll from Flathub.
 
 Preserve these boundaries unless the task explicitly changes them:
 
@@ -328,7 +328,9 @@ COSMIC uses Arch's vendor greeter units, with no full `/etc` replacements or
 Starch service drop-ins. Keep the custom greeter launcher provisionally until its
 bus/environment equivalence is tested; retain scoped `starch-greetd` PAM/keyring
 integration. The reviewed Arch greeter 1:1.11.0-1 selects `login` for locking via
-its packaging revert. COSMIC OSD supplies polkit.
+its packaging revert. Review both expanded authentication stacks in
+`scripts/installer/cosmic.py` against pambase and util-linux on updates.
+Keep fingerprint authentication out of global system-auth. COSMIC OSD supplies polkit.
 Test login, lock-screen authentication and native polkit behavior when reviewing a new ISO baseline.
 Do not turn installer configuration into an installed-system migration. See
 `docs/cosmic.md` and the reversible procedure in `docs/cosmic-migration.md`.

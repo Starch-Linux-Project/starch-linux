@@ -83,6 +83,14 @@ def run(gs):
     if gs.value('partitionChoices') != {'install': 'erase', 'swap': 'none'}:
         raise RuntimeError('Only erase-disk installation without disk swap is supported.')
     disk = selected_disk(gs)
+    # Archiso starts this oneshot asynchronously at boot. A blocking start
+    # joins the existing job and waits for both --init and --populate.
+    try:
+        command(['systemctl', 'start', 'pacman-init.service'], timeout=300)
+    except RuntimeError as error:
+        raise RuntimeError(f'Live keyring initialization failed. Check journalctl -b -u pacman-init.service. {error}') from error
+    if not Path('/etc/pacman.d/gnupg/pubring.gpg').is_file():
+        raise RuntimeError('pacman-init.service completed without creating the live Arch signing keyring.')
     command(['udevadm', 'settle'], timeout=30)
     tree = json.loads(output(['lsblk', '--json', '--tree', '--bytes', '--paths', '--output',
                               'PATH,TYPE,SIZE,RO,MOUNTPOINTS', '--', disk]))
@@ -98,8 +106,6 @@ def run(gs):
     # BIOS cannot display the EFI stub's embedded splash.
     if gs.value('firmwareType') != 'efi' and 'plymouth' not in packages:
         packages.append('plymouth')
-    if not Path('/etc/pacman.d/gnupg/pubring.gpg').is_file():
-        raise RuntimeError('The live Arch signing keyring is not ready. Wait for pacman-init and retry.')
     config_path = DATA / 'pacman.conf'
     with tempfile.TemporaryDirectory(prefix='sync-', dir=STATE) as directory:
         db = Path(directory)

@@ -186,6 +186,19 @@ class InstallerSafety(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     runtime.target(gs)
 
+    def test_keyring_failure_stops_before_disk_preparation(self):
+        class GS:
+            def value(self, name):
+                return {'partitionChoices': {'install': 'erase', 'swap': 'none'}}.get(name)
+        for failure in (RuntimeError('unit failed'), None):
+            with patch.object(preflight, 'selected_disk', return_value='/dev/vda'), \
+                 patch.object(preflight, 'command', side_effect=failure) as command, \
+                 patch.object(Path, 'is_file', return_value=False), patch.object(preflight, 'output') as probe:
+                with self.assertRaisesRegex(RuntimeError, 'pacman-init.service'):
+                    preflight.run(GS())
+                command.assert_called_once_with(['systemctl', 'start', 'pacman-init.service'], timeout=300)
+                probe.assert_not_called()
+
     def test_failed_sync_stops_before_selection_is_saved(self):
         class GS:
             def value(self, name):
@@ -197,7 +210,7 @@ class InstallerSafety(unittest.TestCase):
                  patch.object(preflight, 'deactivate_disk'), patch.object(preflight, 'check_disk_tree'), \
                  patch.object(preflight, 'read_manifest', return_value=['base']), \
                  patch.object(Path, 'is_file', return_value=True), \
-                 patch.object(preflight, 'command', side_effect=RuntimeError('network unavailable')):
+                 patch.object(preflight, 'command', side_effect=[None, None, None, RuntimeError('network unavailable')]):
                 with self.assertRaisesRegex(RuntimeError, 'network unavailable'):
                     preflight.run(GS())
             self.assertFalse((state / 'selection.json').exists())

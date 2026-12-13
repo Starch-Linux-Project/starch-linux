@@ -26,9 +26,9 @@ The installer still manages:
 - `/etc/greetd/cosmic-greeter.toml`: tty1, authenticated login and the Starch
   login PAM service. This is an upstream backup file; review future `.pacnew`
   files rather than overwriting local settings.
-- `/etc/pam.d/starch-greetd`: upstream `system-local-login` authentication,
-  account, password and session policy plus optional GNOME Keyring password
-  handoff and startup. Arch's `login` stack lacks these explicit keyring rules.
+- `/etc/pam.d/starch-greetd` and the installed `/etc/pam.d/login` use the
+  fingerprint policy below. Only greetd adds GNOME Keyring password handoff
+  and startup. Fingerprint login supplies no password to unlock the keyring.
 - `/usr/lib/starch-cosmic/greeter`: provisionally retained, with COSMIC XDG
   variables and a private `dbus-run-session`. The upstream launcher clears
   greeter settings state and suppresses output instead. Equivalent greeter
@@ -49,15 +49,26 @@ of its home and runtime directories before declaring installation successful.
 
 Fresh installations and live images include Arch's `fprintd` and `libfprint`
 regardless of reader hardware. Arch owns their D-Bus activation, systemd unit,
-udev rules and Polkit policy. Enrollment UI and desktop authentication depend
-on upstream COSMIC integration. Greetd's existing selection of `starch-greetd`
-means changes specific to the vendor login PAM service may not apply at login.
+udev rules and Polkit policy. Open Enroll (`org.cosmic_utils.enroll`) on
+the installed desktop to register a fingerprint.
+
+Both services expand Arch's local auth rules and retain the account, password
+and session includes. The installed TTY/locker service also keeps util-linux's
+leading nologin check. After faillock preauth, one fingerprint attempt has a
+10-second timeout. An unavailable reader or unsuccessful attempt falls through
+to systemd-homed and Unix password authentication. Success jumps of 3, 2 and
+1 respectively land on pam_permit, preserving pam_env and faillock authsucc.
+Password failure reaches faillock authfail. Global system-auth stays unchanged.
+
+Pacman tracks login as a util-linux backup file. Review login.pacnew and
+compare the expanded auth rules with system-local-login, system-login and
+system-auth when pambase changes. Recheck the jumps before merging updates.
 
 The desktop manifest is consumed at installation. There is no installed
 desktop metapackage to pull these dependencies onto older installations.
 Once installed, both packages receive normal Arch package updates.
 
-Runtime validation is pending. On a supported reader, check device discovery
+For release testing on a supported reader, check device discovery
 with the fprintd Manager's `GetDevices` D-Bus method, then test
 `fprintd-enroll` and `fprintd-verify` as a disposable test user. Test password
 login and unlock on both that system and a machine without a reader.

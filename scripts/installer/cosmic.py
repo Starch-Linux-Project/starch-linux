@@ -10,6 +10,43 @@ SESSION_DIR = 'usr/share/wayland-sessions'
 PINS = ('firefox', 'com.system76.CosmicFiles', 'com.system76.CosmicTerm',
         'io.missioncenter.MissionCenter', 'com.system76.CosmicSettings', 'linux-update-utility')
 GREETER_COMMAND = '/usr/lib/starch-cosmic/greeter'
+ENROLL = 'app/org.cosmic_utils.enroll'
+REMOTES = {
+    'flathub': 'https://dl.flathub.org/repo/flathub.flatpakrepo',
+    'cosmic': 'https://apt.pop-os.org/cosmic/cosmic.flatpakrepo',
+}
+
+# Arch system-local-login -> system-login -> system-auth (auth only).
+# Success skips 3, 2 or 1 modules respectively to reach pam_permit,
+# retaining required failures and the common environment/faillock tail.
+LOCAL_AUTH = """auth required pam_shells.so
+auth requisite pam_nologin.so
+auth required pam_faillock.so preauth
+-auth [success=3 default=ignore] pam_fprintd.so max-tries=1 timeout=10
+-auth [success=2 default=ignore] pam_systemd_home.so
+auth [success=1 default=bad] pam_unix.so try_first_pass nullok
+auth [default=die] pam_faillock.so authfail
+auth optional pam_permit.so
+auth required pam_env.so
+auth required pam_faillock.so authsucc
+"""
+LOCAL_POLICY = """account include system-local-login
+password include system-local-login
+session include system-local-login
+"""
+GREETER_PAM = (LOCAL_AUTH + 'auth optional pam_gnome_keyring.so\n' + LOCAL_POLICY
+               + 'session optional pam_gnome_keyring.so auto_start\n')
+# util-linux login also checks nologin before entering system-local-login.
+LOGIN_PAM = '#%PAM-1.0\nauth requisite pam_nologin.so\n' + LOCAL_AUTH + LOCAL_POLICY
+
+
+def configure_flatpak(root):
+    for name, url in REMOTES.items():
+        chroot(root, 'flatpak', 'remote-add', '--system', '--if-not-exists', name, url)
+        chroot(root, 'flatpak', 'update', '--system', '--appstream', name)
+    install = ('flatpak', 'install', '--system', '--noninteractive', '--assumeyes', '--or-update')
+    chroot(root, *install, '--no-deploy', 'flathub', ENROLL)
+    chroot(root, *install, '--no-pull', 'flathub', ENROLL, timeout=None)
 
 
 def validate_vendor_units(root):
@@ -33,12 +70,7 @@ def write_login(root):
     put(root, 'etc/greetd/cosmic-greeter.toml',
         '[terminal]\nvt = 1\n\n[general]\nservice = "starch-greetd"\n'
         '\n[default_session]\ncommand = "' + GREETER_COMMAND + '"\nuser = "cosmic-greeter"\n')
-    # Separate login PAM from the lock-screen service. system-local-login retains
-    # faillock/access policies and registers the session with systemd/elogind.
-    put(root, 'etc/pam.d/starch-greetd',
-        'auth include system-local-login\nauth optional pam_gnome_keyring.so\n'
-        'account include system-local-login\npassword include system-local-login\n'
-        'session include system-local-login\nsession optional pam_gnome_keyring.so auto_start\n')
+    put(root, 'etc/pam.d/starch-greetd', GREETER_PAM)
     # Retained provisionally: upstream launcher equivalence for the private
     # bus, greeter environment and diagnostics needs a booted COSMIC test.
     # Calamares may use a restrictive umask. greetd executes this as its
@@ -61,6 +93,9 @@ def configure(root):
     if not re.search(r'^Exec=/usr/bin/start-cosmic\s*$', session, re.M):
         raise RuntimeError('The packaged COSMIC launcher changed; review session integration.')
     write_login(root)
+    # Modify the util-linux backup file only after target package installation.
+    put(root, 'etc/pam.d/login', LOGIN_PAM)
+    configure_flatpak(root)
     # Only our configured greetd instance owns the seat.
     chroot(root, 'systemctl', 'enable', '--force', 'cosmic-greeter.service')
     chroot(root, 'systemctl', '--global', 'enable', 'pipewire.socket',
@@ -75,13 +110,11 @@ def validate(root, home):
             or config.get('default_session') != {'command': GREETER_COMMAND, 'user': 'cosmic-greeter'}
             or 'initial_session' in config):
         raise RuntimeError('COSMIC Greeter must own tty1 and require authenticated login.')
-    pam = (root / 'etc/pam.d/starch-greetd').read_text()
-    required_pam = ('auth include system-local-login', 'account include system-local-login',
-                    'password include system-local-login', 'session include system-local-login',
-                    'auth optional pam_gnome_keyring.so',
-                    'session optional pam_gnome_keyring.so auto_start')
-    if any(line not in pam.splitlines() for line in required_pam):
-        raise RuntimeError('COSMIC login PAM session/keyring integration is missing.')
+    for service, expected in (('starch-greetd', GREETER_PAM), ('login', LOGIN_PAM)):
+        path = root / 'etc/pam.d' / service
+        if not path.is_file() or path.read_text() != expected:
+            raise RuntimeError(f'Unexpected PAM policy for {service}.')
+    chroot(root, 'flatpak', 'info', '--system', ENROLL)
     # Check access as the greeter without opening a PAM login session inside
     # the offline target. Lite requires pam_elogind in system-login (also used
     # by runuser), but the target's elogind is not running during installation.

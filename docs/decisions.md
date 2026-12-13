@@ -16,8 +16,8 @@ snapshot-based rollback. There are no ARM or 32-bit installation images.
 
 ## Packages and updates
 
-Installations use Arch repositories directly. Flatpak and Flathub are
-configured, with no Flatpak applications selected by default. The optional
+Installations use Arch repositories directly. COSMIC Store gets system-wide
+Flathub and COSMIC sources. Enroll comes preinstalled from Flathub. The optional
 [Additional Software page](installation-profiles.md#additional-software) accepts
 pacman packages and Flathub app IDs during installation. The application package
 list is in [`manifests/minimal-packages.txt`](../manifests/minimal-packages.txt).

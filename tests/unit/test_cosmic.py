@@ -48,6 +48,47 @@ def copy_cosmic_overlay(root):
 
 
 class CosmicTarget(unittest.TestCase):
+    def test_fingerprint_jumps_and_repeat_configuration(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(cosmic, 'chroot') as calls:
+            root = Path(directory)
+            add_vendor_files(root)
+            desktop = root / cosmic.SESSION_DIR / 'cosmic.desktop'
+            desktop.parent.mkdir(parents=True, exist_ok=True)
+            desktop.write_text('Exec=/usr/bin/start-cosmic\n')
+            pam = root / 'etc/pam.d'
+            (pam / 'system-auth').write_text('vendor policy\n')
+            for _ in range(2):
+                cosmic.configure(root)
+            self.assertEqual((pam / 'system-auth').read_text(), 'vendor policy\n')
+            for service in ('login', 'starch-greetd'):
+                lines = (pam / service).read_text().splitlines()
+                auth = [line for line in lines if line.lstrip('-').startswith('auth ')]
+                start = auth.index('auth required pam_faillock.so preauth')
+                prefix = ['auth requisite pam_nologin.so'] if service == 'login' else []
+                self.assertEqual(auth[:start], prefix + ['auth required pam_shells.so',
+                                                         'auth requisite pam_nologin.so'])
+                self.assertEqual(auth[start + 1:start + 5], [
+                    '-auth [success=3 default=ignore] pam_fprintd.so max-tries=1 timeout=10',
+                    '-auth [success=2 default=ignore] pam_systemd_home.so',
+                    'auth [success=1 default=bad] pam_unix.so try_first_pass nullok',
+                    'auth [default=die] pam_faillock.so authfail'])
+                for index in range(start + 1, start + 4):
+                    jump = int(auth[index].split('success=')[1].split()[0])
+                    self.assertEqual(index + jump + 1, auth.index('auth optional pam_permit.so'))
+                tail = ['auth required pam_env.so', 'auth required pam_faillock.so authsucc']
+                if service == 'starch-greetd':
+                    tail.append('auth optional pam_gnome_keyring.so')
+                self.assertEqual(auth[start + 6:], tail)
+                for group in ('account', 'password', 'session'):
+                    self.assertEqual(lines.count(group + ' include system-local-login'), 1)
+            for name, url in cosmic.REMOTES.items():
+                calls.assert_any_call(root, 'flatpak', 'remote-add', '--system', '--if-not-exists', name, url)
+                calls.assert_any_call(root, 'flatpak', 'update', '--system', '--appstream', name)
+            self.assertEqual(set(cosmic.REMOTES), {'flathub', 'cosmic'})
+            calls.assert_any_call(root, 'flatpak', 'install', '--system', '--noninteractive',
+                                  '--assumeyes', '--or-update', '--no-pull', 'flathub',
+                                  'app/org.cosmic_utils.enroll', timeout=None)
+
     def test_live_and_installed_user_defaults_use_the_same_overlay(self):
         stage = load_module('cosmic_stage', ROOT / 'scripts/build/stage-installer.py')
         with tempfile.TemporaryDirectory() as directory:
@@ -132,7 +173,8 @@ class CosmicTarget(unittest.TestCase):
                 calls.assert_any_call(root, 'test', '-x', '/usr/bin/cosmic-osd')
                 calls.assert_any_call(root, 'test', '/etc/systemd/system/display-manager.service',
                                       '-ef', '/usr/lib/systemd/system/cosmic-greeter.service')
-                for removed in ('auth include system-local-login',
+                calls.assert_any_call(root, 'flatpak', 'info', '--system', 'app/org.cosmic_utils.enroll')
+                for removed in ('pam_fprintd.so',
                                 'account include system-local-login',
                                 'session include system-local-login',
                                 'auth optional pam_gnome_keyring.so',

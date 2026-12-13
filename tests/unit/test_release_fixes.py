@@ -52,13 +52,54 @@ class SharedStorageSafety(unittest.TestCase):
                         self.assertIn('--tree', args, name)
 
 
+class EfiMountSafety(unittest.TestCase):
+    def test_efi_metadata_and_verified_device(self):
+        cases = [
+            (1, 'fat32', 'FAT32', None),
+            (1, 'FAT32', 'FAT32', None),
+            (1, 'vfat', 'FAT32', None),
+            (1, 'vfat', 'FAT16', 'blkid reported'),
+            (1, 'fat32', 'FAT16', 'blkid reported'),
+            (1, 'ext4', 'FAT32', 'Calamares reported'),
+            (0, 'fat32', 'FAT32', 'reported 0'),
+            (2, 'fat32', 'FAT32', 'reported 2'),
+        ]
+        with tempfile.TemporaryDirectory(prefix='calamares-root-') as directory:
+            root = Path(directory)
+            (root / 'selection.json').write_text(json.dumps({'disk': '/dev/vda', 'profile': 'standard-cosmic'}))
+            for count, fs, version, error in cases:
+                esp = {'mountPoint': '/boot/efi', 'fs': fs, 'device': '/dev/vda1'}
+                values = {'rootMountPoint': directory, 'firmwareType': 'efi',
+                          'partitions': [{'mountPoint': '/', 'fs': 'ext4', 'device': '/dev/vda2'}]
+                                        + [esp] * count}
+
+                def output(argv):
+                    if argv[0] == 'blkid':
+                        self.assertEqual(argv[-1], '/dev/vda1')
+                        return version
+                    if 'PATH' in argv:
+                        return '/dev/vda'
+                    return '254:1' if argv[-1] in ('/dev/vda1', root / 'boot/efi') else '254:2'
+
+                with self.subTest(count=count, fs=fs, version=version), \
+                     patch.object(runtime, 'require_live'), patch.object(runtime, 'STATE', root), \
+                     patch.object(runtime, 'selected_disk', return_value='/dev/vda'), \
+                     patch.object(runtime, 'output', side_effect=output), patch.object(Path, 'is_mount', return_value=True):
+                    gs = unittest.mock.Mock(value=values.get)
+                    if error:
+                        with self.assertRaisesRegex(RuntimeError, error):
+                            runtime.target(gs)
+                    else:
+                        self.assertEqual(runtime.target(gs), root)
+
+
 class BiosMountSafety(unittest.TestCase):
     def test_bios_boot_must_be_fat32_mounted_and_on_selected_disk(self):
         for failure in (None, 'missing', 'ext4', 'other-disk', 'wrong-mount', 'unmounted'):
             with self.subTest(failure=failure), tempfile.TemporaryDirectory(prefix='calamares-root-') as directory:
                 root = Path(directory)
                 (root / 'selection.json').write_text(json.dumps({'disk': '/dev/vda', 'profile': 'standard-cosmic'}))
-                boot = {'mountPoint': '/boot', 'fs': 'ext4' if failure == 'ext4' else 'fat32',
+                boot = {'mountPoint': '/boot', 'fs': 'ext4' if failure == 'ext4' else 'FAT32',
                         'device': '/dev/vda2'}
                 values = {'rootMountPoint': directory, 'firmwareType': 'bios',
                           'bootLoader': {'installPath': '/dev/vda'},
