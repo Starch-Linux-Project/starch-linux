@@ -5,13 +5,18 @@ and official Arch repositories. The live ISO uses the regular Arch kernel and
 starts COSMIC automatically. Both use the Starch COSMIC defaults for the panel,
 dock, theme, wallpaper, desktop shortcuts, and on-screen keyboard.
 
-Before erasing the selected disk, Calamares downloads the essential Arch packages
-into the live session's temporary storage and keeps the repository databases
-used to resolve them. This requires enough free space in live `/tmp` for the
-compressed packages. On the normal RAM-backed live system, available memory
-also limits this space. A download or space failure stops before partitioning.
-The installer uses the retained packages during bootstrap. The installed system
-uses ext4, zram, and Limine with UEFI or legacy BIOS. An internet connection is
+On Welcome, **Low-memory mode** is selected by default at 2 GB of RAM or less.
+You can also select it if the live session has too little space in `/tmp`.
+Both modes resolve Arch package versions before partitioning and verify
+checksums and signatures before installation.
+
+- With low-memory mode enabled, Calamares **erases the disk before downloading
+  the packages**. It uses temporary space on the new root filesystem. A network
+  failure or a package disappearing from the mirrors can leave the disk unbootable.
+- With it disabled, Calamares downloads the packages to live `/tmp` first.
+  Insufficient cache space or a failed Arch download stops installation before erasure.
+
+The installed system uses ext4, zram, and Limine with UEFI or legacy BIOS. An internet connection is
 required. After partitioning, target configuration downloads the Flathub and
 COSMIC catalogs and installs Enroll and its Flatpak dependencies system-wide.
 Keep the network connected through this step. A failure stops installation.

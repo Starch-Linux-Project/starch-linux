@@ -9,15 +9,13 @@ from profiles import KERNEL, PROFILE, validate_selection, check_cosmic_closure
 from runtime import DATA, PACKAGE_CACHE, STATE, check_disk_tree, command, deactivate_disk, microcode, output, read_manifest, selected_disk
 
 
-def retain_packages(args, db, packages, archives):
-    """Keep audited Arch databases and signed archives on the live filesystem."""
-    # /run is deliberately small on live systems. Use the live /tmp for
-    # compressed packages, in a private directory shared only by installer jobs.
-    cache = PACKAGE_CACHE
+def retain_packages(args, db, packages, archives, *, target_cache=None):
+    """Build the same verified local repository on live storage or the mounted target."""
+    cache = PACKAGE_CACHE if target_cache is None else target_cache
     cache.mkdir(mode=0o700, exist_ok=True)
     info = cache.lstat()
     if not cache.is_dir() or cache.is_symlink() or info.st_uid != os.geteuid() or info.st_mode & 0o077:
-        raise RuntimeError('Expected a private root-owned live installer cache in /tmp.')
+        raise RuntimeError('Expected a private root-owned installer cache.')
     # A cancelled run may have left older packages (or partial downloads).
     # Keep only complete, still-requested names. Pacman verifies reused bytes.
     for existing in cache.iterdir():
@@ -30,8 +28,11 @@ def retain_packages(args, db, packages, archives):
                          if line.startswith('MemAvailable:'))
         free = min(free, int(available) * 1024)
     if missing_bytes + 256 * 1024**2 > free:
+        if target_cache is not None:
+            raise RuntimeError('Insufficient space on the target for the low-memory package cache.')
         raise RuntimeError(f'Insufficient live storage to retain the signed installation packages '
-                           f'({missing_bytes // 1024**2} MiB to download). The disk has not been erased.')
+                           f'({missing_bytes // 1024**2} MiB to download). The disk has not been erased. '
+                           'Restart the installer and select Low-memory mode on Welcome.')
     for attempt in range(3):
         try:
             command([*args, '--cachedir', cache, '-Sw', '--noconfirm', '--', *packages])
@@ -58,7 +59,7 @@ def retain_packages(args, db, packages, archives):
     (STATE / 'retained-pacman.conf').write_text(config)
 
 
-def resolve_and_retain(args, db, packages):
+def resolve_and_retain(args, db, packages, *, low_memory=False):
     report = output([*args, '-Sp', '--noconfirm', '--print-format', '%r %n %v %f %s %h', '--', *packages])
     resolved = []
     names = set()
@@ -74,7 +75,18 @@ def resolve_and_retain(args, db, packages):
         raise RuntimeError(f'Target package transaction must include {KERNEL} and exclude linux-lts.')
     resolved = '\n'.join(resolved)
     check_cosmic_closure(resolved)
-    retain_packages(args, db, packages, archives)
+    if low_memory:
+        # Preserve the exact sync databases, without keeping the compressed
+        # packages in RAM. Bootstrap uses -Sw against these without another -Sy.
+        pinned = STATE / 'low-memory-db'
+        if pinned.exists():
+            shutil.rmtree(pinned)
+        pinned.mkdir(mode=0o700)
+        (pinned / 'local').mkdir()
+        (db / 'sync').rename(pinned / 'sync')
+        (pinned / 'archives.json').write_text(json.dumps(archives))
+    else:
+        retain_packages(args, db, packages, archives)
     (STATE / 'cosmic-resolved-packages.txt').write_text(resolved + '\n')
 
 
@@ -107,6 +119,7 @@ def run(gs):
     if gs.value('firmwareType') != 'efi' and 'plymouth' not in packages:
         packages.append('plymouth')
     config_path = DATA / 'pacman.conf'
+    low_memory = gs.value('starchLowMemory') is True
     with tempfile.TemporaryDirectory(prefix='sync-', dir=STATE) as directory:
         db = Path(directory)
         (db / 'local').mkdir()
@@ -114,7 +127,7 @@ def run(gs):
                 '--logfile', STATE / 'pacman-preflight.log']
         command([*args, '-Sy', '--noconfirm'], timeout=300)
         packages = list(dict.fromkeys(packages + select_packages(args, STATE, KERNEL)))
-        resolve_and_retain(args, db, packages)
+        resolve_and_retain(args, db, packages, low_memory=low_memory)
     # Recheck after network operations, immediately before partition jobs run.
     check_disk_tree(json.loads(output(['lsblk', '--json', '--tree', '--bytes', '--paths', '--output',
                                      'PATH,TYPE,SIZE,RO,MOUNTPOINTS', '--', disk])), disk)
@@ -122,5 +135,6 @@ def run(gs):
     # Record only the resolved selection; no credentials or full global storage.
     (STATE / 'selection.json').write_text(json.dumps({
         'disk': disk, 'packages': packages, 'profile': PROFILE,
+        'low_memory': low_memory,
         'repositories_sha256': hashlib.sha256(config_path.read_bytes()).hexdigest(),
     }))

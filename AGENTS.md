@@ -71,8 +71,10 @@ refreshes both catalogs and installs Enroll from Flathub.
 
 Preserve these boundaries unless the task explicitly changes them:
 
-- Preflight downloads fresh target packages before erasure. `pacstrap` installs
-  from the retained signed package transaction.
+- Preflight resolves the target transaction before erasure. Low-memory mode
+  defaults on at 2 GiB or less and defers downloads to the verified target.
+  Otherwise download before erasure. Both paths use the same pinned databases,
+  archive checksums and signed local repository for `pacstrap`.
 - Installation erases the selected whole disk. There is no supported manual
   partitioning, install-alongside, or dual-boot workflow.
 - UEFI and legacy BIOS are supported installation modes. Secure Boot is not a
@@ -184,8 +186,8 @@ before `users` creates the account.
 | --- | --- |
 | `runtime.py` | Live-environment guard, checked subprocesses, disk identity, mounted-target validation, writes, log preservation, and stage error reporting. |
 | `profiles.py` | Canonical target identity and kernel, stale desktop-state guard, and COSMIC dependency audit. |
-| `preflight.py` | Validate selection and erase mode, inspect/deactivate selected-disk consumers, resolve and retain signed packages, recheck the disk, and save the resolved selection. |
-| `bootstrap.py` | Check saved identity, run bounded `pacstrap` retries, and seed overlays before account creation. |
+| `preflight.py` | Validate selection and erase mode, inspect/deactivate selected-disk consumers, retain packages or pin metadata for low-memory mode, recheck the disk, and save the resolved selection. |
+| `bootstrap.py` | Check saved identity, download to the verified target in low-memory mode, run bounded `pacstrap` retries, and seed overlays before account creation. |
 | `configure.py` | Configure the installed system and enable COSMIC login. |
 | `cosmic.py` | COSMIC login/session/default configuration and validation. |
 | `graphics.py` | Display-device identification and kernel-aware graphics package selection. |

@@ -1,6 +1,9 @@
 import json
 import hashlib
 import shutil
+import tempfile
+from pathlib import Path
+from preflight import retain_packages
 from runtime import DATA, LOG, PACKAGE_CACHE, STATE, command, target
 from profiles import PROFILE
 from media_defaults import write_defaults
@@ -41,7 +44,19 @@ def run(gs):
     if hashlib.sha256(config_path.read_bytes()).hexdigest() != selection['repositories_sha256']:
         raise RuntimeError('The repository configuration changed after preflight.')
     # Fresh root and keyring; never copy the live filesystem or its users.
-    pacstrap(root, STATE / 'retained-pacman.conf', packages)
+    if selection.get('low_memory') is True:
+        db = STATE / 'low-memory-db'
+        archives = json.loads((db / 'archives.json').read_text())
+        args = ['pacman', '--config', config_path, '--dbpath', db,
+                '--logfile', STATE / 'pacman-bootstrap.log']
+        # Only target()'s verified root can host this temporary repository.
+        with tempfile.TemporaryDirectory(prefix='.starch-packages-', dir=root) as directory:
+            retain_packages(args, db, packages, archives, target_cache=Path(directory))
+            pacstrap(root, STATE / 'retained-pacman.conf', packages)
+        shutil.rmtree(db)
+    else:
+        pacstrap(root, STATE / 'retained-pacman.conf', packages)
+        shutil.rmtree(PACKAGE_CACHE)
     shutil.copyfile(config_path, root / 'etc/pacman.conf')
     apply_defaults(root)
     manifests = root / 'var/log/starch-installer'
@@ -49,4 +64,3 @@ def run(gs):
     (manifests / 'requested-packages.txt').write_text('\n'.join(packages) + '\n')
     shutil.copyfile(STATE / 'cosmic-resolved-packages.txt', manifests / 'resolved-packages.txt')
     (manifests / 'profile.txt').write_text(PROFILE + '\n')
-    shutil.rmtree(PACKAGE_CACHE)

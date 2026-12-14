@@ -98,15 +98,20 @@ diff --git a/src/modules/welcome/WelcomePage.cpp b/src/modules/welcome/WelcomePa
 index 190e442..3cb5963 100644
 --- a/src/modules/welcome/WelcomePage.cpp
 +++ b/src/modules/welcome/WelcomePage.cpp
-@@ -32,6 +32,7 @@
+@@ -32,6 +32,12 @@
  #include <QComboBox>
  #include <QDesktopServices>
  #include <QFocusEvent>
 +#include <QFile>
++#include <QCheckBox>
++#include "GlobalStorage.h"
++#include "JobQueue.h"
++#include "utils/System.h"
++#include "utils/Units.h"
  #include <QLabel>
  #include <QMessageBox>
  
-@@ -51,6 +52,25 @@ WelcomePage::WelcomePage( Config* config, QWidget* parent )
+@@ -51,6 +57,36 @@ WelcomePage::WelcomePage( Config* config, QWidget* parent )
      const int welcome_text_idx = ui->verticalLayout->indexOf( ui->mainText );
      ui->verticalLayout->insertWidget( welcome_text_idx + 1, m_checkingWidget );
  
@@ -129,9 +134,41 @@ index 190e442..3cb5963 100644
 +        ui->verticalLayout->insertWidget( welcome_text_idx + 2, contentLabel );
 +    }
 +
++    auto* lowMemory = new QCheckBox( tr( "Low-memory mode" ), this );
++    lowMemory->setObjectName( "starchLowMemory" );
++    auto* storage = Calamares::JobQueue::instance()->globalStorage();
++    const auto ram = Calamares::System::instance()->getTotalMemoryB().first;
++    lowMemory->setChecked( ram <= Calamares::GiBtoBytes( 2.0 ) );
++    storage->insert( "starchLowMemory", lowMemory->isChecked() );
++    connect( lowMemory, &QCheckBox::toggled, this, [storage]( bool enabled ) {
++        storage->insert( "starchLowMemory", enabled );
++    } );
++    ui->verticalLayout->insertWidget( welcome_text_idx + 3, lowMemory );
++
      // insert optional logo banner image above welcome text
      QString bannerPath = Branding::instance()->imagePath( Branding::ProductBanner );
      if ( !bannerPath.isEmpty() )
+diff --git a/src/modules/welcome/checker/GeneralRequirements.cpp b/src/modules/welcome/checker/GeneralRequirements.cpp
+--- a/src/modules/welcome/checker/GeneralRequirements.cpp
++++ b/src/modules/welcome/checker/GeneralRequirements.cpp
+@@ -172,8 +172,8 @@
+                 { entry,
+-                  [ req = m_requiredRamGiB ] { return tr( "has at least %1 GiB working memory" ).arg( req ); },
++                  [ req = m_requiredRamGiB ] { return tr( "has more than %1 GiB of RAM" ).arg( req ); },
+                   [ req = m_requiredRamGiB ] {
+-                      return tr( "The system does not have enough working memory. At least %1 GiB is required." )
++                      return tr( "At %1 GiB of RAM or less, low-memory mode is selected by default. It downloads packages after erasing the disk. Stay connected." )
+                           .arg( req );
+                   },
+                   enoughRam,
+                   required } );
+@@ -441,5 +441,5 @@
+     // Ignore the guesstimate-factor; we get an under-estimate
+     // which is probably the usable RAM for programs.
+     quint64 availableRam = Calamares::System::instance()->getTotalMemoryB().first;
+-    return double( availableRam ) >= double( requiredRam ) * 0.95;  // cast to silence 64-bit-int conversion to double
++    return double( availableRam ) > double( requiredRam );
+ }
 diff --git a/src/libcalamaresui/Branding.cpp b/src/libcalamaresui/Branding.cpp
 --- a/src/libcalamaresui/Branding.cpp
 +++ b/src/libcalamaresui/Branding.cpp

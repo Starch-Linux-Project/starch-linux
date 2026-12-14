@@ -59,6 +59,12 @@ class InstallerSafety(unittest.TestCase):
         presentation_patch = (ROOT / 'packages/calamares/0004-starch-installer-presentation.patch').read_text()
         self.assertIn('m_rightLayout->insertLayout( 2, m_drivesLayout )', presentation_patch)
         self.assertEqual(presentation_patch.count('setOpenExternalLinks( true )'), 2)
+        requirements = yaml.safe_load((ROOT / 'calamares/modules/welcome.conf').read_text())['requirements']
+        self.assertEqual(requirements['requiredRam'], 2)
+        self.assertIn('ram', requirements['check'])
+        self.assertNotIn('ram', requirements['required'])
+        self.assertIn('ram <= Calamares::GiBtoBytes( 2.0 )', presentation_patch)
+        self.assertIn('after erasing the disk', presentation_patch)
 
     def test_machine_id_validation_rejects_invalid_and_unlinked_ids(self):
         with tempfile.TemporaryDirectory() as d:
