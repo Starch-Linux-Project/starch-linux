@@ -5,8 +5,8 @@ and official Arch repositories. The live ISO uses the regular Arch kernel and
 starts COSMIC automatically. Both use the Starch COSMIC defaults for the panel,
 dock, theme, wallpaper, desktop shortcuts, and on-screen keyboard.
 
-On Welcome, **Low-memory mode** is selected by default at 2 GB of RAM or less.
-You can also select it if the live session has too little space in `/tmp`.
+At 2 GiB of RAM or less, the installer automatically enables **low-memory mode**
+and shows a warning only in the Welcome page’s issues box. There is no manual override.
 Both modes resolve Arch package versions before partitioning and verify
 checksums and signatures before installation.
 

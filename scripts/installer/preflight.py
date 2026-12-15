@@ -32,7 +32,7 @@ def retain_packages(args, db, packages, archives, *, target_cache=None):
             raise RuntimeError('Insufficient space on the target for the low-memory package cache.')
         raise RuntimeError(f'Insufficient live storage to retain the signed installation packages '
                            f'({missing_bytes // 1024**2} MiB to download). The disk has not been erased. '
-                           'Restart the installer and select Low-memory mode on Welcome.')
+                           'Free space in the live session and try again.')
     for attempt in range(3):
         try:
             command([*args, '--cachedir', cache, '-Sw', '--noconfirm', '--', *packages])

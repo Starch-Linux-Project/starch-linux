@@ -72,7 +72,7 @@ refreshes both catalogs and installs Enroll from Flathub.
 Preserve these boundaries unless the task explicitly changes them:
 
 - Preflight resolves the target transaction before erasure. Low-memory mode
-  defaults on at 2 GiB or less and defers downloads to the verified target.
+  activates automatically only at 2 GiB or less and defers downloads to the verified target.
   Otherwise download before erasure. Both paths use the same pinned databases,
   archive checksums and signed local repository for `pacstrap`.
 - Installation erases the selected whole disk. There is no supported manual
