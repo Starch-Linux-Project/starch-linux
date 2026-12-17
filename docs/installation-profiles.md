@@ -1,62 +1,81 @@
 # Installing Starch Linux
 
-The installer configures COSMIC Wayland with COSMIC Greeter, the Arch `linux` kernel, systemd,
-and official Arch repositories. The live ISO uses the regular Arch kernel and
-starts COSMIC automatically. Both use the Starch COSMIC defaults for the panel,
-dock, theme, wallpaper, desktop shortcuts, and on-screen keyboard.
+**Back up the selected disk. Calamares erases the entire disk.** Keep an
+internet connection throughout installation.
 
-At 2 GiB of RAM or less, the installer automatically enables **low-memory mode**
-and shows a warning only in the Welcome page’s issues box. There is no manual override.
-Both modes resolve Arch package versions before partitioning and verify
-checksums and signatures before installation.
+## Supported systems
 
-- With low-memory mode enabled, Calamares **erases the disk before downloading
-  the packages**. It uses temporary space on the new root filesystem. A network
-  failure or a package disappearing from the mirrors can leave the disk unbootable.
-- With it disabled, Calamares downloads the packages to live `/tmp` first.
-  Insufficient cache space or a failed Arch download stops installation before erasure.
+Use an x86_64 PC with UEFI or legacy BIOS. Intel, AMD and NVIDIA graphics
+support depends on the hardware. Older NVIDIA cards use Nouveau where possible.
 
-The installed system uses ext4, zram, and Limine with UEFI or legacy BIOS. An internet connection is
-required. After partitioning, target configuration downloads the Flathub and
-COSMIC catalogs and installs Enroll and its Flatpak dependencies system-wide.
-Keep the network connected through this step. A failure stops installation.
-See [supported installation options](decisions.md).
+Starch doesn't support manual partitioning, dual boot, offline installation,
+full-disk encryption, Secure Boot, hibernation or snapshot rollback.
+There are no ARM or 32-bit images. We're not enterprise, there aren't 100s
+of devs. There are literally 2 of us, just making a simple Arch for personal
+computing. 
+
+## Before installation
+
+The live ISO opens [COSMIC](cosmic.md) automatically. The installer defaults
+to a standard keyboard. For touch input, choose **on-screen keyboard** at
+launch and resize the window to keep the controls visible. The launcher
+closes the keyboard on exit if it opened it.
+
+Calamares resolves Arch package versions before partitioning and verifies
+checksums and signatures before installation. Available RAM determines when
+it downloads packages.
+
+| RAM | Download timing |
+| --- | --- |
+| More than 2 GiB | Downloads to live `/tmp` first. A failed download or insufficient cache space stops installation before erasure. |
+| 2 GiB or less | **Erases the disk first**, then downloads to the new root filesystem. Network or mirror failures can leave the disk unbootable. |
+
+Low-memory mode is automatic. Its warning appears only in the Welcome page's
+issues box. After partitioning, the installer must also refresh the Flathub
+and COSMIC catalogs and install Enroll and its dependencies system-wide.
+Failure at this step stops installation.
 
 ## Additional Software
 
-Optionally enter **Pacman package names** and
-**Flathub app IDs** in separate fields. Separate entries with spaces, commas,
-or newlines. Both fields start empty; there are no presets or AUR support.
-Entries survive backward navigation and appear in Summary. Duplicate entries
-are installed once per field.
+Enter pacman package names and Flathub app IDs in their respective fields.
+Separate entries with spaces, commas or newlines. Both fields are optional.
+Calamares remembers entries when you go back, shows them in Summary and
+installs each unique entry once per field. AUR packages aren't supported.
 
-Optional installs run in the mounted target only after essential OS installation
-and validation succeed, immediately before unmounting. Pacman uses the target's
-configured Arch repositories. Flathub
-apps install system-wide; the Flathub remote is added if missing. No installation
-is deferred to first boot or login.
+After validating the OS, Calamares installs the extras from the target's Arch
+repositories or system-wide Flathub before unmounting. Nothing waits for
+first login. The progress window shows elapsed time, live output and verified
+results for each request.
 
-A separate progress window shows each requested install, its elapsed time, and
-live package-manager output. Each request is checked in the installed package
-database before being reported as installed. **Skip remaining
-optional installs** waits for the current transaction to finish, then skips the
-rest without interrupting package writes. Failed or invalid requests appear as
-warnings. An interrupted pacman transaction is reported separately and skips remaining requests for inspection. Downloads use a time limit. Package writes and hooks may finish at their own pace. For ordinary unavailable packages, other requests continue, and the completed OS installation is neither
-failed nor rolled back. Results remain visible until you choose **Continue**,
-including when all requests succeeded. Failure output stays in the results when the next request
-starts. Per-request outcomes and package command logs are retained under
-`/var/log/starch-installer/` in the target.
+- **Skip remaining optional installs** lets the current transaction finish.
+  Downloads have a time limit. Writes and hooks can take longer.
+- Invalid or unavailable packages produce warnings and installation continues.
+  An interrupted pacman transaction stops remaining requests for inspection.
+  Optional failures leave the installed OS in place.
+- Select **Continue** to close the results, even if everything succeeded.
+  Logs are in `/var/log/starch-installer/` on the installed system.
+
+## What gets installed
+
+Starch uses COSMIC Wayland with COSMIC Greeter, Arch's `linux` kernel,
+systemd, Fish, ext4, zram and Limine. The installer adds CPU microcode and
+graphics packages to the [base manifest](../manifests/minimal-packages.txt).
+Virtio GPU guests get `vulkan-virtio`. Acceleration requires
+[Mesa Venus](https://docs.mesa3d.org/drivers/venus.html) on the host.
+Installation logs use the identifier `standard-cosmic`.
+
+At boot, the Starch logo appears on black. UEFI uses a unified kernel image
+splash. BIOS uses Plymouth (press **Escape** for boot text). Without a working
+framebuffer you may see text only. The live BIOS menu has its own background.
 
 ## Updates and existing installations
 
-Starch uses Arch's rolling repositories for desktop and system packages.
-The new kernel default applies to fresh installations. Existing installations
-keep their current kernel and desktop.
+Open **Linux Update Utility** from the application menu or COSMIC dock on
+either desktop. Arch updates arrive directly, without Starch staging or
+automatic rollback. An upstream update can break an installation.
 
-The target package requests are recorded in
-[the installation manifest](../manifests/minimal-packages.txt). Preflight adds
-hardware-specific microcode and graphics packages and adds Plymouth for BIOS.
-Guests with a device bound to the Linux virtio GPU driver also request Arch's
-`vulkan-virtio`. Vulkan acceleration requires a host configured for
-[Mesa Venus](https://docs.mesa3d.org/drivers/venus.html).
-The historical `standard-cosmic` identifier remains in installation logs.
+A new ISO doesn't change your existing kernel, desktop or settings.
+Starch has no dedicated update channel for bundled tools or defaults,
+including the separately built Update Utility AppImage. See
+[licensing](licensing.md) for redistribution and
+[Limine maintenance](limine-maintenance.md) for bootloader updates.

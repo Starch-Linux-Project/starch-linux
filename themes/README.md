@@ -1,23 +1,65 @@
 # Starch COSMIC themes
 
-For COSMIC Settings exports, use `<folder>/<folder>-dark.ron` and/or
-`<folder>/<folder>-light.ron`. The palette name is the label in Appearance.
-The build uses COSMIC Settings' headless importer to render the system presets.
-Set `default.txt` here to the export folder for new accounts. Starch starts
-in dark mode and seeds both variants when supplied. Users can switch or
-customize the theme normally after account creation.
+If you exported a theme from COSMIC Settings, follow the steps below.
+The ISO build turns your `.ron` files into presets that users can select
+in **Appearance**. You can skip the native bundle section.
 
-Put native system bundles in a folder named for their wallpaper. For example,
-`themes/meridian/` pairs with `wallpapers/meridian.jpg`. Matching uses the
-folder name and image filename without its extension, ignoring case. Each
-matching name must identify a single image across the wallpaper collection.
+## Add a theme from COSMIC Settings
 
-Place the native `com.system76.CosmicThemeBundle.<slug>.Theme` and matching
-`.Builder` directories directly inside the folder. Include the upstream
-`.Package` metadata and `LICENSE` files when supplied. Multiple bundles in one
-folder (such as dark and light variants) share the same wallpaper.
+Here's how to add a theme called Forest.
 
-The build writes the staged image path into each matching bundle's
-`.Background/v1/base`. Without a matching image, supply the bundle's own
-`.Background` directory. The account's first-login wallpaper is selected
-separately by `wallpapers/default.txt`.
+1. Create a folder named `themes/forest/`.
+2. Save your COSMIC Settings exports there as `forest-dark.ron`,
+   `forest-light.ron`, or both. Use the same name as the folder before
+   `-dark` or `-light`.
+3. Put the matching wallpaper in `wallpapers/forest.jpg`. You don't need
+   a second copy inside the theme folder.
+
+With both variants, your files should look like this:
+
+```text
+themes/
+└── forest/
+    ├── forest-dark.ron
+    └── forest-light.ron
+wallpapers/
+└── forest.jpg
+```
+
+The **palette name** inside each `.ron` file is what users see in Appearance.
+
+The **folder name** tells the build which wallpaper to use. Each exported
+theme needs exactly one matching image in the [wallpaper collection](../wallpapers/README.md).
+The build ignores capitalization and file extensions, so `Forest.png` also
+matches `forest/`. If both `Forest.png` and `forest.jpg` exist, the build fails.
+
+## Choose defaults for new accounts
+
+The theme and first-login wallpaper are separate choices. To use Forest
+for both, put one line in each file.
+
+| File | Contents | What it sets |
+| --- | --- | --- |
+| [themes/default.txt](default.txt) | `forest` | Theme folder for new accounts |
+| [wallpapers/default.txt](../wallpapers/default.txt) | `forest.jpg` | Wallpaper shown at first login |
+
+Starch starts in dark mode, so the default theme **must include a dark export**
+(`forest-dark.ron` in this example). If you also supply the light variant,
+Starch sets up both. Users can switch or customize their theme afterward.
+
+## Install an existing native COSMIC bundle
+
+Use this section if your theme came as a set of directories ending in
+`.Theme` and `.Builder`.
+
+1. Create a folder under `themes/` named after the wallpaper. For example,
+   `themes/meridian/` pairs with `wallpapers/meridian.jpg`.
+2. Place the matching `com.system76.CosmicThemeBundle.<slug>.Theme` and
+   `com.system76.CosmicThemeBundle.<slug>.Builder` directories directly
+   inside that folder. Keep the bundle's own identifier in place of `<slug>`.
+3. Include the `.Package` directory and any `LICENSE` files if provided.
+
+All bundles in the same folder share the matching wallpaper. The build
+writes the installed image path to each bundle's `.Background/v1/base`.
+If there's no matching image, include each bundle's own `.Background`
+directory alongside its `.Theme` and `.Builder` directories.

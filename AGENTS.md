@@ -47,7 +47,7 @@ Avoid broad recursive reads of generated chroots, caches, and binary artifacts.
 ### Resolve conflicting evidence carefully
 
 For current behavior, inspect executable code, configuration, and tests together.
-Use `docs/decisions.md` and `docs/installation-profiles.md` for the documented
+Use `docs/installation-profiles.md` for the documented
 product boundary. When they disagree, identify the discrepancy and make the
 smallest task-relevant correction; do not silently broaden supported behavior.
 
@@ -351,7 +351,7 @@ Preserve active/unlocked-session checks, sensor claim/release, discovery retry,
 debouncing, internal-panel selection, dock/mirror/ambiguous-layout exclusion,
 mode/refresh preservation, persistent rotation lock, and clean shutdown.
 Do not activate dormant Xfce paths merely because helper tests exercise them.
-See `docs/rotation.md` for the private-bus test and hardware acceptance steps.
+See `docs/cosmic.md#testing-rotation` for the private-bus test and hardware acceptance steps.
 
 ## 8. Bootloader and boot presentation
 
