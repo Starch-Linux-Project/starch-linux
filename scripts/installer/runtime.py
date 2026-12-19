@@ -241,19 +241,27 @@ def target(gs):
         raise RuntimeError('The mounted root does not match the selected partition.')
     if gs.value('firmwareType') == 'efi':
         esps = [p for p in partitions if p.get('mountPoint') == '/boot/efi']
-        if len(esps) != 1 or esps[0].get('fs') != 'fat32':
-            raise RuntimeError('Expected one FAT32 EFI partition on the selected disk.')
+        if len(esps) != 1:
+            raise RuntimeError(f'Expected one /boot/efi partition. Calamares reported {len(esps)}.')
+        filesystem = str(esps[0].get('fs', '')).strip().lower()
+        if filesystem not in ('fat32', 'vfat'):
+            raise RuntimeError(f'Expected FAT32 at /boot/efi. Calamares reported {filesystem!r}.')
         parents = output(['lsblk', '-s', '-n', '-p', '-o', 'PATH', '--', esps[0]['device']]).splitlines()
         if disk not in parents or not (root / 'boot/efi').is_mount():
             raise RuntimeError('EFI partition is not mounted on the selected disk.')
         if output(['findmnt', '-n', '-o', 'MAJ:MIN', '--mountpoint', root / 'boot/efi']) != output(['lsblk', '-d', '-n', '-o', 'MAJ:MIN', '--', esps[0]['device']]):
             raise RuntimeError('Mounted EFI partition differs from the selected partition.')
+        # Linux uses vfat for multiple FAT variants. Probe the verified device
+        # directly so stale udev metadata cannot qualify a FAT16 filesystem.
+        version = output(['blkid', '-p', '-s', 'VERSION', '-o', 'value', '--', esps[0]['device']])
+        if version != 'FAT32':
+            raise RuntimeError(f'Expected FAT32 at /boot/efi. blkid reported {version!r}.')
     else:
         boot = gs.value('bootLoader') or {}
         if boot.get('installPath') != disk:
             raise RuntimeError('The bootloader must install to the selected disk.')
         boots = [p for p in partitions if p.get('mountPoint') == '/boot']
-        if len(boots) != 1 or boots[0].get('fs') != 'fat32':
+        if len(boots) != 1 or str(boots[0].get('fs', '')).strip().lower() != 'fat32':
             raise RuntimeError('Expected one FAT32 BIOS /boot partition.')
         boot_device = boots[0]['device']
         parents = output(['lsblk', '-s', '-n', '-p', '-o', 'PATH', '--', boot_device]).splitlines()

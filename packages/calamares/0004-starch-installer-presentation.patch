@@ -13,10 +13,7 @@ selected-disk guard and BIOS bootloader binding are unchanged.
 Upstream-Status: Inappropriate [Starch-specific presentation]
 License: GPL-3.0-or-later
 ---
- src/libcalamaresui/viewpages/Slideshow.cpp   | 22 +++++++++++++++++++++-
- src/modules/partition/gui/ChoicePage.cpp     |  8 +++++++-
- src/modules/welcome/WelcomePage.cpp          | 20 ++++++++++++++++++++
- 3 files changed, 48 insertions(+), 2 deletions(-)
+ 7 files changed, 87 insertions(+), 18 deletions(-)
 
 diff --git a/src/libcalamaresui/viewpages/Slideshow.cpp b/src/libcalamaresui/viewpages/Slideshow.cpp
 index 769fe56..8b85b14 100644
@@ -98,15 +95,19 @@ diff --git a/src/modules/welcome/WelcomePage.cpp b/src/modules/welcome/WelcomePa
 index 190e442..3cb5963 100644
 --- a/src/modules/welcome/WelcomePage.cpp
 +++ b/src/modules/welcome/WelcomePage.cpp
-@@ -32,6 +32,7 @@
+@@ -32,6 +32,11 @@
  #include <QComboBox>
  #include <QDesktopServices>
  #include <QFocusEvent>
 +#include <QFile>
++#include "GlobalStorage.h"
++#include "JobQueue.h"
++#include "utils/System.h"
++#include "utils/Units.h"
  #include <QLabel>
  #include <QMessageBox>
  
-@@ -51,6 +52,25 @@ WelcomePage::WelcomePage( Config* config, QWidget* parent )
+@@ -51,6 +56,29 @@ WelcomePage::WelcomePage( Config* config, QWidget* parent )
      const int welcome_text_idx = ui->verticalLayout->indexOf( ui->mainText );
      ui->verticalLayout->insertWidget( welcome_text_idx + 1, m_checkingWidget );
  
@@ -129,9 +130,105 @@ index 190e442..3cb5963 100644
 +        ui->verticalLayout->insertWidget( welcome_text_idx + 2, contentLabel );
 +    }
 +
++    const auto ram = Calamares::System::instance()->getTotalMemoryB().first;
++    const bool lowMemory = ram <= Calamares::GiBtoBytes( 2.0 );
++    Calamares::JobQueue::instance()->globalStorage()->insert( "starchLowMemory", lowMemory );
++
      // insert optional logo banner image above welcome text
      QString bannerPath = Branding::instance()->imagePath( Branding::ProductBanner );
      if ( !bannerPath.isEmpty() )
+diff --git a/src/modules/welcome/checker/GeneralRequirements.cpp b/src/modules/welcome/checker/GeneralRequirements.cpp
+--- a/src/modules/welcome/checker/GeneralRequirements.cpp
++++ b/src/modules/welcome/checker/GeneralRequirements.cpp
+@@ -172,8 +172,8 @@
+                 { entry,
+-                  [ req = m_requiredRamGiB ] { return tr( "has at least %1 GiB working memory" ).arg( req ); },
++                  [ req = m_requiredRamGiB ] { return tr( "has more than %1 GiB of RAM" ).arg( req ); },
+                   [ req = m_requiredRamGiB ] {
+-                      return tr( "The system does not have enough working memory. At least %1 GiB is required." )
++                      return tr( "Low-memory mode is active because this computer has %1 GiB of RAM or less. The installer downloads packages after erasing the disk. Stay connected to the internet." )
+                           .arg( req );
+                   },
+                   enoughRam,
+                   required } );
+@@ -441,5 +441,5 @@
+     // Ignore the guesstimate-factor; we get an under-estimate
+     // which is probably the usable RAM for programs.
+     quint64 availableRam = Calamares::System::instance()->getTotalMemoryB().first;
+-    return double( availableRam ) >= double( requiredRam ) * 0.95;  // cast to silence 64-bit-int conversion to double
++    return double( availableRam ) > double( requiredRam );
+ }
+diff --git a/src/modules/welcome/checker/ResultDelegate.cpp b/src/modules/welcome/checker/ResultDelegate.cpp
+--- a/src/modules/welcome/checker/ResultDelegate.cpp
++++ b/src/modules/welcome/checker/ResultDelegate.cpp
+@@ -12,10 +12,12 @@
+ #include "modulesystem/RequirementsModel.h"
+ #include "utils/Gui.h"
+
+-#include <QApplication>
+-#include <QPainter>
+-
+-static constexpr int const item_margin = 8;
++#include <QAbstractItemView>
++#include <QApplication>
++#include <QPainter>
++
++static constexpr int item_margin = 8;
++static constexpr int text_flags = int( Qt::AlignLeft | Qt::AlignVCenter ) | Qt::TextWordWrap;
+ static inline int
+ item_fontsize()
+ {
+@@ -63,8 +65,8 @@
+     painter->drawImage( textRect.topLeft(), image );
+
+     // Leave space for that image (already drawn)
+-    textRect.moveLeft( 2 * fontsize + 2 * item_margin );
+-    painter->drawText( textRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine, index.data( role ).toString() );
++    textRect.adjust( 2 * fontsize + item_margin, 0, 0, 0 );
++    painter->drawText( textRect, text_flags, index.data( role ).toString() );
+ }
+
+ QSize
+@@ -77,13 +79,18 @@
+
+     QFont font = qApp->font();
+
+-    font.setPointSize( item_fontsize() );
+-    QFontMetrics fm( font );
+-
+-    const int height = fm.height() + 2 * item_margin;
+-    int textwidth = fm.boundingRect( index.data( Calamares::RequirementsModel::NegatedText ).toString() ).width();
+-
+-    return QSize( qMax( option.rect.width(), textwidth ), height );
++    const int fontsize = item_fontsize();
++    font.setPointSize( fontsize );
++    font.setBold( false );
++    const QFontMetrics fm( font );
++
++    const auto* view = qobject_cast< const QAbstractItemView* >( option.widget );
++    const int width = view ? view->viewport()->width() : option.rect.width();
++    // Reserve both margins, the status icon and the gap before the text.
++    const int textWidth = qMax( 1, width - 2 * fontsize - 3 * item_margin );
++    const QRect bounds = fm.boundingRect( QRect( 0, 0, textWidth, QWIDGETSIZE_MAX ),
++                                          text_flags, index.data( m_textRole ).toString() );
++    return QSize( width, qMax( 2 * fontsize, bounds.height() ) + 2 * item_margin );
+ }
+
+ void
+diff --git a/src/modules/welcome/checker/ResultsListWidget.cpp b/src/modules/welcome/checker/ResultsListWidget.cpp
+--- a/src/modules/welcome/checker/ResultsListWidget.cpp
++++ b/src/modules/welcome/checker/ResultsListWidget.cpp
+@@ -52,7 +52,10 @@
+     mainLayout->addSpacing( Calamares::defaultFontHeight() / 2 );
+
+     auto* listview = new QListView( this );
+     listview->setSelectionMode( QAbstractItemView::NoSelection );
++    listview->setResizeMode( QListView::Adjust );
++    listview->setWordWrap( true );
++    listview->setHorizontalScrollBarPolicy( Qt::ScrollBarAlwaysOff );
+     listview->setDragDropMode( QAbstractItemView::NoDragDrop );
+     listview->setAcceptDrops( false );
+     listview->setItemDelegate( new ResultDelegate( this, Calamares::RequirementsModel::NegatedText ) );
 diff --git a/src/libcalamaresui/Branding.cpp b/src/libcalamaresui/Branding.cpp
 --- a/src/libcalamaresui/Branding.cpp
 +++ b/src/libcalamaresui/Branding.cpp

@@ -47,7 +47,7 @@ Avoid broad recursive reads of generated chroots, caches, and binary artifacts.
 ### Resolve conflicting evidence carefully
 
 For current behavior, inspect executable code, configuration, and tests together.
-Use `docs/decisions.md` and `docs/installation-profiles.md` for the documented
+Use `docs/installation-profiles.md` for the documented
 product boundary. When they disagree, identify the discrepancy and make the
 smallest task-relevant correction; do not silently broaden supported behavior.
 
@@ -66,13 +66,15 @@ provides a graphical, online, erase-disk installer using Calamares.
 
 Shared installed-system behavior includes ext4, Limine, zram, NetworkManager,
 PipeWire, Flatpak/Flathub, and Linux Update Utility. Fish is the standard user's
-default shell. Flatpak applications are not preinstalled merely because Flathub
-is configured.
+default shell. Target configuration enables Flathub and COSMIC system-wide,
+refreshes both catalogs and installs Enroll from Flathub.
 
 Preserve these boundaries unless the task explicitly changes them:
 
-- Preflight downloads fresh target packages before erasure. `pacstrap` installs
-  from the retained signed package transaction.
+- Preflight resolves the target transaction before erasure. Low-memory mode
+  activates automatically only at 2 GiB or less and defers downloads to the verified target.
+  Otherwise download before erasure. Both paths use the same pinned databases,
+  archive checksums and signed local repository for `pacstrap`.
 - Installation erases the selected whole disk. There is no supported manual
   partitioning, install-alongside, or dual-boot workflow.
 - UEFI and legacy BIOS are supported installation modes. Secure Boot is not a
@@ -184,8 +186,8 @@ before `users` creates the account.
 | --- | --- |
 | `runtime.py` | Live-environment guard, checked subprocesses, disk identity, mounted-target validation, writes, log preservation, and stage error reporting. |
 | `profiles.py` | Canonical target identity and kernel, stale desktop-state guard, and COSMIC dependency audit. |
-| `preflight.py` | Validate selection and erase mode, inspect/deactivate selected-disk consumers, resolve and retain signed packages, recheck the disk, and save the resolved selection. |
-| `bootstrap.py` | Check saved identity, run bounded `pacstrap` retries, and seed overlays before account creation. |
+| `preflight.py` | Validate selection and erase mode, inspect/deactivate selected-disk consumers, retain packages or pin metadata for low-memory mode, recheck the disk, and save the resolved selection. |
+| `bootstrap.py` | Check saved identity, download to the verified target in low-memory mode, run bounded `pacstrap` retries, and seed overlays before account creation. |
 | `configure.py` | Configure the installed system and enable COSMIC login. |
 | `cosmic.py` | COSMIC login/session/default configuration and validation. |
 | `graphics.py` | Display-device identification and kernel-aware graphics package selection. |
@@ -328,7 +330,9 @@ COSMIC uses Arch's vendor greeter units, with no full `/etc` replacements or
 Starch service drop-ins. Keep the custom greeter launcher provisionally until its
 bus/environment equivalence is tested; retain scoped `starch-greetd` PAM/keyring
 integration. The reviewed Arch greeter 1:1.11.0-1 selects `login` for locking via
-its packaging revert. COSMIC OSD supplies polkit.
+its packaging revert. Review both expanded authentication stacks in
+`scripts/installer/cosmic.py` against pambase and util-linux on updates.
+Keep fingerprint authentication out of global system-auth. COSMIC OSD supplies polkit.
 Test login, lock-screen authentication and native polkit behavior when reviewing a new ISO baseline.
 Do not turn installer configuration into an installed-system migration. See
 `docs/cosmic.md` and the reversible procedure in `docs/cosmic-migration.md`.
@@ -347,7 +351,7 @@ Preserve active/unlocked-session checks, sensor claim/release, discovery retry,
 debouncing, internal-panel selection, dock/mirror/ambiguous-layout exclusion,
 mode/refresh preservation, persistent rotation lock, and clean shutdown.
 Do not activate dormant Xfce paths merely because helper tests exercise them.
-See `docs/rotation.md` for the private-bus test and hardware acceptance steps.
+See `docs/cosmic.md#testing-rotation` for the private-bus test and hardware acceptance steps.
 
 ## 8. Bootloader and boot presentation
 

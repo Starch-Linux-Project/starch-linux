@@ -59,6 +59,29 @@ class InstallerSafety(unittest.TestCase):
         presentation_patch = (ROOT / 'packages/calamares/0004-starch-installer-presentation.patch').read_text()
         self.assertIn('m_rightLayout->insertLayout( 2, m_drivesLayout )', presentation_patch)
         self.assertEqual(presentation_patch.count('setOpenExternalLinks( true )'), 2)
+        requirements = yaml.safe_load((ROOT / 'calamares/modules/welcome.conf').read_text())['requirements']
+        self.assertEqual(requirements['requiredRam'], 2)
+        self.assertIn('ram', requirements['check'])
+        self.assertNotIn('ram', requirements['required'])
+        welcome = (ROOT / 'calamares/branding/starch/welcome.html').read_text()
+        self.assertNotIn('low-memory', welcome.lower())
+        self.assertNotIn('QCheckBox', presentation_patch)
+        self.assertIn('const bool lowMemory = ram <= Calamares::GiBtoBytes( 2.0 );', presentation_patch)
+        self.assertIn('insert( "starchLowMemory", lowMemory );', presentation_patch)
+        page, checker = presentation_patch.split('diff --git a/src/modules/welcome/checker/', 1)
+        self.assertNotIn('low-memory', page.lower())
+        self.assertIn('double( availableRam ) > double( requiredRam )', checker)
+        self.assertEqual(checker.count('Low-memory mode is active'), 1)
+        self.assertIn('after erasing the disk', checker)
+
+    def test_welcome_issues_wrap_to_viewport(self):
+        patch = (ROOT / 'packages/calamares/0004-starch-installer-presentation.patch').read_text()
+        additions = '\n'.join(line[1:] for line in patch.splitlines() if line.startswith('+'))
+        self.assertIn('Qt::TextWordWrap', additions)
+        self.assertIn('view->viewport()->width()', additions)
+        self.assertIn('bounds.height()', additions)
+        self.assertIn('setResizeMode( QListView::Adjust )', additions)
+        self.assertIn('setHorizontalScrollBarPolicy( Qt::ScrollBarAlwaysOff )', additions)
 
     def test_machine_id_validation_rejects_invalid_and_unlinked_ids(self):
         with tempfile.TemporaryDirectory() as d:
@@ -186,6 +209,19 @@ class InstallerSafety(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     runtime.target(gs)
 
+    def test_keyring_failure_stops_before_disk_preparation(self):
+        class GS:
+            def value(self, name):
+                return {'partitionChoices': {'install': 'erase', 'swap': 'none'}}.get(name)
+        for failure in (RuntimeError('unit failed'), None):
+            with patch.object(preflight, 'selected_disk', return_value='/dev/vda'), \
+                 patch.object(preflight, 'command', side_effect=failure) as command, \
+                 patch.object(Path, 'is_file', return_value=False), patch.object(preflight, 'output') as probe:
+                with self.assertRaisesRegex(RuntimeError, 'pacman-init.service'):
+                    preflight.run(GS())
+                command.assert_called_once_with(['systemctl', 'start', 'pacman-init.service'], timeout=300)
+                probe.assert_not_called()
+
     def test_failed_sync_stops_before_selection_is_saved(self):
         class GS:
             def value(self, name):
@@ -197,7 +233,7 @@ class InstallerSafety(unittest.TestCase):
                  patch.object(preflight, 'deactivate_disk'), patch.object(preflight, 'check_disk_tree'), \
                  patch.object(preflight, 'read_manifest', return_value=['base']), \
                  patch.object(Path, 'is_file', return_value=True), \
-                 patch.object(preflight, 'command', side_effect=RuntimeError('network unavailable')):
+                 patch.object(preflight, 'command', side_effect=[None, None, None, RuntimeError('network unavailable')]):
                 with self.assertRaisesRegex(RuntimeError, 'network unavailable'):
                     preflight.run(GS())
             self.assertFalse((state / 'selection.json').exists())
