@@ -9,8 +9,9 @@ An optional Additional Software page accepts pacman packages and Flathub app IDs
 for installation after the essential OS succeeds, with safe skipping and warnings
 for optional failures. Nothing is deferred to first boot.
 
-See [installation guide](docs/installation-profiles.md),
+See the [installation guide](docs/installation-profiles.md),
 [COSMIC desktop](docs/cosmic.md), and [licensing](docs/licensing.md).
+Browse [all guides](docs/README.md) or [get involved](CONTRIBUTING.md).
 
 Source: `archiso/profile/` holds the live image; `calamares/` the installer;
 `manifests/` the base package list; `scripts/installer/` target configuration;
